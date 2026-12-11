@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Symulator tradera</title>
-<meta name="claude:search" content="Demo automatycznego inwestora: symulator kilku agresywnych strategii tradingowych na rzeczywistych świecach kryptowalut z Binance, z dźwignią, prowizjami, poślizgiem, finansowaniem i likwidacją. Wpisujesz wpłacony kapitał, wybierasz rynek i oglądasz odtwarzanie historii lub handel na żywo. Ciemny pulpit z krzywymi kapitału, wykresem ceny z transakcjami, tabelą wyników i dziennikiem decyzji po polsku. Backtester, paper trading, bot krypto.">
+<meta name="claude:search" content="Demo automatycznego inwestora: symulator kilku agresywnych strategii tradingowych na rzeczywistych świecach kryptowalut z Binance, z dźwignią, prowizjami, poślizgiem, finansowaniem i likwidacją. Wpisujesz wpłacony kapitał, wybierasz rynek i oglądasz odtwarzanie historii lub handel na żywo, albo puszczasz symulację na kilkudziesięciu rynkach naraz i dostajesz raport z mapą wyników. Ciemny pulpit z krzywymi kapitału, wykresem ceny z transakcjami, tabelą wyników i dziennikiem decyzji po polsku. Backtester, paper trading, bot krypto.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -78,6 +78,16 @@ summary{cursor:pointer;color:var(--ink);min-height:30px}
 .tabs button{min-height:36px;padding:5px 10px;font-size:14px}
 .tabs button.on{background:var(--rose);color:#1a0f1f}
 @media(max-width:600px){.crow{grid-template-columns:7em minmax(0,1fr) 5.5em}.chart{height:260px}table{font-size:13px}}
+.rep-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+.prog{height:8px;background:#120a16;border-radius:4px;overflow:hidden;margin:8px 0}
+.prog b{display:block;height:100%;width:0;background:var(--rose);transition:width .2s}
+.heat td{text-align:center;font-variant-numeric:tabular-nums;cursor:pointer;color:#1a0f1f;font-weight:600;border:2px solid var(--panel);border-radius:4px}
+.heat td:first-child{text-align:left;color:var(--ink);font-weight:500;background:none;cursor:default}
+.heat th{text-align:center}
+.heat td.z{color:var(--ink)}
+.find{font:300 clamp(20px,2.4vw,28px)/1.25 "Inter Tight",sans-serif;margin:0 0 12px;text-wrap:balance}
+.find b{font-weight:700}
+@media(prefers-reduced-motion:reduce){.prog b{transition:none}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
 </head>
@@ -110,6 +120,17 @@ summary{cursor:pointer;color:var(--ink);min-height:30px}
 <div class="status" id="status">Wybierz rynek i kliknij start. Pobieram tylko publiczne dane rynkowe z api.binance.com, bez logowania i bez kluczy.</div>
 </div></header>
 
+<section class="band" style="padding-top:0"><div class="wrap card" id="report">
+ <h2>Raport ze wszystkich rynków</h2>
+ <div class="rep-bar">
+  <label>Które rynki<select id="mk"><option value="list">8 z listy</option><option value="20" selected>20 największych na Binance</option><option value="40">40 największych</option><option value="80">80 największych</option></select></label>
+  <button class="go" id="scan">Symuluj wszystkie rynki</button>
+  <button id="copyRep" disabled>Kopiuj raport</button>
+ </div>
+ <p class="sub" id="repInfo">Każda włączona strategia gra osobno na każdym rynku, z tą samą wpłatą, interwałem, liczbą świec i kosztami co wyżej. Rynki to pary z USDT o największym obrocie z ostatnich 24 godzin, bez stablecoinów. Kliknij komórkę w tabeli, żeby otworzyć ten rynek w podglądzie.</p>
+ <div class="prog" id="prog" hidden><b></b></div>
+ <div id="repOut"></div>
+</div></section>
 <section class="band" style="padding-top:0"><div class="wrap">
 <div class="figs" id="figs"></div>
 </div></section>
@@ -485,6 +506,102 @@ function drawPx(){
 }
 
 /* ---------- events ---------- */
+
+/* ---------- multi-market report ---------- */
+const STABLE=/^(USDC|FDUSD|TUSD|DAI|BUSD|USDP|EUR|EURI|USDE|USD1|AEUR|PAXG|XUSD|BFUSD|RLUSD|USDS)USDT$/;
+async function topMarkets(n){
+ for(const h of['https://api.binance.com','https://data-api.binance.vision']){
+  try{const r=await fetch(h+'/api/v3/ticker/24hr');if(!r.ok)continue;const j=await r.json();
+   return j.filter(t=>t.symbol.endsWith('USDT')&&!STABLE.test(t.symbol)&&!/(UP|DOWN|BULL|BEAR)USDT$/.test(t.symbol)&&+t.count>0)
+    .sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,n).map(t=>t.symbol)}catch(e){}
+ }
+ throw new Error('ticker');
+}
+function simulate(candles){
+ const sv={C,S,allLog,lastPx};
+ C=candles;for(let i=0;i<C.length;i++){C[i].I=null;ind(i)}
+ S=cfg.filter(d=>d.on).map(d=>newStrat(d,P.dep));allLog=[];
+ for(let i=warm;i<C.length;i++)S.forEach(q=>step(q,i));
+ lastPx=C[C.length-1].c;
+ const out=S.map(q=>{const x=stats(q);return{id:q.id,name:q.name,cur:x.cur,ret:x.ret,net:x.net,costs:x.costs,mdd:q.mdd,trades:q.trades,liq:q.liq,dead:q.dead}});
+ ({C,S,allLog,lastPx}=sv);
+ return out;
+}
+let REP=null;
+async function scan(){
+ const b=$('scan');b.disabled=true;clearInterval(timer);clearInterval(liveT);timer=liveT=null;
+ const sv=P;readP();const RP={...P,cnt:+$('cnt').value};
+ const prog=$('prog'),bar=prog.firstElementChild;prog.hidden=false;bar.style.width='0';
+ const info=t=>$('repInfo').innerHTML=t;
+ let syms;
+ try{syms=$('mk').value==='list'?[...$('sym').options].map(o=>o.value):await topMarkets(+$('mk').value)}
+ catch(e){info('<b class="dn">Brak połączenia z Binance.</b> Raport potrzebuje prawdziwych danych, więc otwórz stronę w przeglądarce z dostępem do internetu.');b.disabled=false;prog.hidden=true;P=sv;return}
+ const rows=[];let done=0,fails=[];
+ const queue=[...syms];
+ async function worker(){while(queue.length){const sym=queue.shift();
+  try{const st0=$('status').innerHTML;const k=await fetchKlines(sym,RP.itv,RP.cnt);$('status').innerHTML=st0;
+   if(k.length<warm+50)throw new Error('short');
+   P={...RP,sym};rows.push({sym,from:k[warm].t,to:k[k.length-1].t,n:k.length-warm,chg:(k[k.length-1].c/k[warm].c-1)*100,res:simulate(k)});
+  }catch(e){fails.push(sym)}
+  done++;bar.style.width=(done/syms.length*100)+'%';info(`Symuluję rynki: <b>${done}</b> z ${syms.length}, ostatni ${esc(sym)}…`);
+ }}
+ await Promise.all([worker(),worker(),worker()]);
+ rows.sort((a,b)=>syms.indexOf(a.sym)-syms.indexOf(b.sym));
+ REP={rows,fails,P:RP};P=sv.dep?sv:RP;
+ renderReport();b.disabled=false;prog.hidden=true;$('copyRep').disabled=!rows.length;
+ info(`Gotowe: ${rows.length} rynków, interwał ${esc(RP.itv)}, ${RP.cnt} świec na rynek, wpłata ${usd(RP.dep)} na każdą parę rynek i strategia.`+(fails.length?` Pominięte (brak danych): ${esc(fails.join(', '))}.`:''));
+}
+function aggregate(){
+ const {rows}=REP,ids=cfg.filter(d=>d.on).map(d=>d.id);
+ return ids.map(id=>{const r=rows.map(m=>m.res.find(x=>x.id===id)).filter(Boolean);if(!r.length)return null;
+  const rets=r.map(x=>x.ret).sort((a,b)=>a-b),mid=rets.length>>1,med=rets.length%2?rets[mid]:(rets[mid-1]+rets[mid])/2;
+  const port=r.reduce((a,x)=>a+x.cur,0)/r.length;
+  return{id,name:r[0].name,avg:rets.reduce((a,b)=>a+b,0)/rets.length,med,port,portRet:(port/REP.P.dep-1)*100,win:r.filter(x=>x.ret>0).length,dead:r.filter(x=>x.dead).length,liq:r.reduce((a,x)=>a+x.liq,0),costs:r.reduce((a,x)=>a+x.costs,0)/r.length,best:Math.max(...rets),worst:rets[0],mdd:r.reduce((a,x)=>a+x.mdd,0)/r.length,n:r.length}
+ }).filter(Boolean).sort((a,b)=>b.portRet-a.portRet);
+}
+function heatInk(v){const t=Math.abs(Math.log10(1+Math.abs(v)/10)/1.3);return t>0.45?'#1a0f1f':'#fff'}
+function heatCol(v){const t=Math.max(-1,Math.min(1,Math.sign(v)*Math.log10(1+Math.abs(v)/10)/1.3));
+ return t>=0?`color-mix(in srgb,#6fe3b0 ${Math.round(18+t*82)}%,#24162b)`:`color-mix(in srgb,#ff8fa3 ${Math.round(18-t*82)}%,#24162b)`}
+function renderReport(){
+ const out=$('repOut');if(!REP||!REP.rows.length){out.innerHTML='<p class="sub">Brak wyników.</p>';return}
+ const A=aggregate(),top=A[0],rows=REP.rows,N=rows.length,dep=REP.P.dep;
+ const combos=[];rows.forEach(m=>m.res.forEach(x=>combos.push({sym:m.sym,...x})));combos.sort((a,b)=>b.ret-a.ret);
+ const bestC=combos[0],worstC=combos[combos.length-1];
+ const avgMkt=rows.reduce((a,m)=>a+m.chg,0)/N;
+ const days=(rows[0].to-rows[0].from)/864e5;
+ const totalDead=A.reduce((a,x)=>a+x.dead,0),totalRuns=A.reduce((a,x)=>a+x.n,0);
+ out.innerHTML=`<p class="find">Na ${N} rynkach w ${fmt(days,1)} dni najlepiej wypadła <b>${esc(top.name)}</b>: portfel rozłożony po równo na wszystkie rynki dał <b class="${top.portRet>=0?'up':'dn'}">${pct(top.portRet)}</b>, zysk na ${top.win} z ${top.n} rynków. Bankructwem skończyło się ${totalDead} z ${totalRuns} symulacji. Średnio rynki zmieniły się o ${pct(avgMkt)}.</p>
+ <div class="figs" style="margin-bottom:14px">
+  <div class="fig1"><small>Najlepsza para</small><strong class="nm">${esc(bestC.name)} · ${esc(bestC.sym.replace('USDT',''))}</strong><span class="up">${pct(bestC.ret)} · ${usd(bestC.cur)}</span></div>
+  <div class="fig1"><small>Najgorsza para</small><strong class="nm">${esc(worstC.name)} · ${esc(worstC.sym.replace('USDT',''))}</strong><span class="dn">${pct(worstC.ret)} · ${usd(worstC.cur)}</span></div>
+  <div class="fig1"><small>Gdyby wpłacić ${usd(dep)} w najlepszą strategię</small><strong>${usd(top.port)}</strong><span>po podatku ${usd(top.port-(top.port>dep?(top.port-dep)*REP.P.tax/100:0))}</span></div>
+  <div class="fig1"><small>Bankructwa</small><strong class="${totalDead?'dn':''}">${totalDead} / ${totalRuns}</strong><span>par rynek i strategia straciło co najmniej 99% wpłaty</span></div>
+ </div>
+ <h2>Strategie na wszystkich rynkach</h2>
+ <div class="scroll"><table><thead><tr><th>Strategia</th><th>Portfel</th><th>Średnio</th><th>Mediana</th><th>Zyskowne</th><th>Najlepszy</th><th>Najgorszy</th><th>Śr. obsuwa</th><th>Bankructwa</th><th>Likwidacje</th><th>Śr. koszty</th></tr></thead><tbody>
+ ${A.map(a=>`<tr><td><span class="dot" style="background:${COLORS[DEFS.findIndex(d=>d.id===a.id)]}"></span>${esc(a.name)}</td><td class="${a.portRet>=0?'up':'dn'}">${pct(a.portRet)}</td><td>${pct(a.avg)}</td><td>${pct(a.med)}</td><td>${a.win}/${a.n}</td><td class="up">${pct(a.best)}</td><td class="dn">${pct(a.worst)}</td><td>${fmt(a.mdd*100,0)}%</td><td class="${a.dead?'dn':''}">${a.dead}</td><td>${a.liq}</td><td>${usd(a.costs)}</td></tr>`).join('')}
+ </tbody></table></div>
+ <p class="sub" style="font-size:14px;margin:8px 0 18px">Portfel: wpłata podzielona po równo na wszystkie rynki, wynik to suma. Mediana pokazuje typowy rynek. Średnią potrafi zawyżyć jeden szczęśliwy strzał.</p>
+ <h2>Wynik każdej strategii na każdym rynku</h2>
+ <div class="scroll"><table class="heat"><thead><tr><th style="text-align:left">Rynek</th><th>Cena</th>${A.map(a=>`<th>${esc(a.name)}</th>`).join('')}</tr></thead><tbody>
+ ${rows.map(m=>`<tr><td>${esc(m.sym.replace('USDT',''))}</td><td class="z" style="background:none;cursor:default">${pct(m.chg)}</td>${A.map(a=>{const x=m.res.find(r=>r.id===a.id);return x?`<td data-sym="${esc(m.sym)}" data-id="${a.id}" style="background:${heatCol(x.ret)};color:${heatInk(x.ret)}" title="${esc(a.name)} na ${esc(m.sym)}: ${usd(x.cur)}, ${x.trades} transakcji, koszty ${usd(x.costs)}">${x.dead?'✕ ':''}${pct(x.ret)}</td>`:'<td class="z">–</td>'}).join('')}</tr>`).join('')}
+ </tbody></table></div>
+ <p class="sub" style="font-size:14px;margin-top:8px">Kolumna „Cena” to zmiana samego kursu w badanym okresie. ✕ oznacza bankructwo. Kliknij komórkę, żeby zobaczyć transakcje w podglądzie.</p>`;
+}
+function reportText(){
+ const A=aggregate(),R=REP;
+ let t=`Raport symulatora: ${R.rows.length} rynków, interwał ${R.P.itv}, ${R.P.cnt} świec, wpłata ${usd(R.P.dep)}\nKoszty: futures ${R.P.fFut}%, spot ${R.P.fSpot}%, poślizg ${R.P.slip}%, finansowanie ${R.P.fund}%/8h\n\nStrategia | Portfel | Mediana | Zyskowne | Bankructwa\n`;
+ A.forEach(a=>t+=`${a.name} | ${pct(a.portRet)} | ${pct(a.med)} | ${a.win}/${a.n} | ${a.dead}\n`);
+ t+=`\nRynek | Cena | `+A.map(a=>a.name).join(' | ')+'\n';
+ R.rows.forEach(m=>t+=`${m.sym} | ${pct(m.chg)} | `+A.map(a=>{const x=m.res.find(r=>r.id===a.id);return x?pct(x.ret):'–'}).join(' | ')+'\n');
+ return t+'\nSymulacja, nie porada inwestycyjna.';
+}
+$('scan').onclick=scan;
+$('copyRep').onclick=async()=>{try{await navigator.clipboard.writeText(reportText());$('copyRep').textContent='Skopiowano'}catch(e){$('copyRep').textContent='Nie udało się skopiować'}setTimeout(()=>$('copyRep').textContent='Kopiuj raport',2000)};
+$('repOut').addEventListener('click',e=>{const td=e.target.closest('td[data-sym]');if(!td)return;const sym=td.dataset.sym,sel0=$('sym');
+ if(![...sel0.options].some(o=>o.value===sym))sel0.add(new Option(sym,sym));sel0.value=sym;
+ const want=td.dataset.id;$('spd').value='0';
+ start().then(()=>{const i=S.findIndex(q=>q.id===want);if(i>=0){sel=i;render()}document.getElementById('figs').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})})});
 $('start').onclick=start;
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Wznów':'Pauza'};
 $('tbl').addEventListener('click',e=>{if(e.target.tagName==='INPUT')return;const tr=e.target.closest('tr[data-id]');if(!tr)return;const i=S.findIndex(q=>q.id===tr.dataset.id);if(i>=0){sel=i;render()}});
