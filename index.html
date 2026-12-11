@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Symulator tradera</title>
-<meta name="claude:search" content="Demo automatycznego inwestora: symulator kilku agresywnych strategii tradingowych na rzeczywistych świecach kryptowalut z Binance, z dźwignią, prowizjami, poślizgiem, finansowaniem i likwidacją. Wpisujesz wpłacony kapitał, wybierasz rynek i oglądasz odtwarzanie historii lub handel na żywo, albo puszczasz symulację na kilkudziesięciu rynkach naraz i dostajesz raport z mapą wyników. Ciemny pulpit z krzywymi kapitału, wykresem ceny z transakcjami, tabelą wyników i dziennikiem decyzji po polsku. Backtester, paper trading, bot krypto.">
+<meta name="claude:search" content="Demo automatycznego inwestora: symulator kilku agresywnych strategii tradingowych na rzeczywistych świecach kryptowalut z Binance, z dźwignią, prowizjami, poślizgiem, finansowaniem i likwidacją. Wpisujesz wpłacony kapitał, wybierasz rynek i oglądasz odtwarzanie historii lub handel na żywo, albo puszczasz symulację na kilkudziesięciu rynkach naraz i dostajesz raport z mapą wyników. Optymalizator walk-forward testuje setki wariantów parametrów na wielu interwałach i wycinkach danych i wybiera metodę najlepszą poza próbą. Ciemny pulpit z krzywymi kapitału, wykresem ceny z transakcjami, tabelą wyników i dziennikiem decyzji po polsku. Backtester, paper trading, bot krypto.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -88,6 +88,10 @@ summary{cursor:pointer;color:var(--ink);min-height:30px}
 .find{font:300 clamp(20px,2.4vw,28px)/1.25 "Inter Tight",sans-serif;margin:0 0 12px;text-wrap:balance}
 .find b{font-weight:700}
 @media(prefers-reduced-motion:reduce){.prog b{transition:none}}
+.chk{display:flex;flex-wrap:wrap;gap:6px}
+.chk label{flex-direction:row;align-items:center;gap:6px;background:#120a16;border:1px solid var(--line);border-radius:8px;padding:0 10px;min-height:44px;color:var(--ink);font-size:15px;cursor:pointer}
+.chk input{accent-color:var(--rose);width:18px;height:18px;min-height:0}
+.win{display:inline-block;background:var(--rose);color:#1a0f1f;border-radius:6px;padding:0 6px;font-size:12px;font-weight:700;margin-left:6px}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
 </head>
@@ -120,6 +124,21 @@ summary{cursor:pointer;color:var(--ink);min-height:30px}
 <div class="status" id="status">Wybierz rynek i kliknij start. Pobieram tylko publiczne dane rynkowe z api.binance.com, bez logowania i bez kluczy.</div>
 </div></header>
 
+<section class="band" style="padding-top:0"><div class="wrap card" id="opt">
+ <h2>Optymalizator: która metoda działa najlepiej poza próbą</h2>
+ <p class="sub">Testuje każdą strategię w wielu wariantach dźwigni, stawki i parametrów, na kilku interwałach i rynkach. Dane z każdego rynku tnie na kolejne wycinki czasu. Parametry dobiera na wcześniejszych wycinkach, a ocenia na następnym, którego dobór nie widział (walk-forward). Wygrywa metoda z najwyższym średnim wzrostem geometrycznym poza próbą. Taka miara mocno karze bankructwa, więc liczy się szybkie pomnażanie bez wyzerowania konta.</p>
+ <div class="rep-bar" style="margin-top:12px">
+  <div><div style="font-size:13px;color:var(--mute);margin-bottom:3px">Interwały</div><div class="chk" id="oItv"><label><input type="checkbox" value="1m">1m</label><label><input type="checkbox" value="5m" checked>5m</label><label><input type="checkbox" value="15m" checked>15m</label><label><input type="checkbox" value="1h" checked>1h</label><label><input type="checkbox" value="4h" checked>4h</label><label><input type="checkbox" value="1d">1d</label></div></div>
+  <label>Rynki<select id="oMk"><option value="5">5 największych</option><option value="10" selected>10 największych</option><option value="20">20 największych</option></select></label>
+  <label>Świece na rynek<select id="oN"><option>1000</option><option selected>2000</option><option>3000</option></select></label>
+  <label>Wycinki<select id="oK"><option>3</option><option selected>4</option><option>6</option></select></label>
+  <label>Siatka parametrów<select id="oG"><option value="q">szybka (~120 wariantów)</option><option value="f" selected>pełna (~600 wariantów)</option></select></label>
+  <button class="go" id="oRun">Szukaj najlepszej metody</button>
+ </div>
+ <p class="sub" id="oInfo" style="font-size:14px">Koszty, wpłata i podatek biorę z ustawień na górze strony. Pełna siatka na 4 interwałach i 10 rynkach to kilkadziesiąt milionów kroków symulacji: na komputerze kilkanaście sekund, na telefonie około minuty.</p>
+ <div class="prog" id="oProg" hidden><b></b></div>
+ <div id="oOut"></div>
+</div></section>
 <section class="band" style="padding-top:0"><div class="wrap card" id="report">
  <h2>Raport ze wszystkich rynków</h2>
  <div class="rep-bar">
@@ -192,17 +211,27 @@ summary{cursor:pointer;color:var(--ink);min-height:30px}
 const $=id=>document.getElementById(id);
 const COLORS=['#ff8fa3','#6fe3b0','#7ab8ff','#ffd27a','#c59bff','#9d8fae'];
 const DEFS=[
- {id:'rak',name:'Rakieta',lev:5,risk:50,on:true,desc:'Wybicie z kanału Donchiana (20 świec). Kupuje przy nowym maksimum, gra na spadek przy nowym minimum. Stop kroczący 2×ATR.'},
- {id:'ema',name:'Strzała EMA',lev:3,risk:60,on:true,desc:'Przecięcie średnich EMA 9 i 21. Zawsze w rynku: przy każdym przecięciu odwraca pozycję. Stop awaryjny 3×ATR.'},
- {id:'rsi',name:'Ping-pong RSI',lev:4,risk:40,on:true,desc:'Gra przeciw skrajnościom: RSI(14) poniżej 25 kupuje, powyżej 75 gra na spadek, wychodzi przy RSI 50. Stop 2,5×ATR.'},
- {id:'war',name:'Wariatuncio',lev:20,risk:100,on:true,desc:'All-in na dźwigni 20×. Wybicie z 10 świec potwierdzone skokiem wolumenu, stop kroczący 1,5×ATR, take profit 4×ATR. Po zysku dokłada do pozycji (piramidowanie). Wszystko albo nic.'},
- {id:'sqz',name:'Turbo squeeze',lev:10,risk:70,on:true,desc:'Czeka na ściśnięcie wstęg Bollingera (zmienność na dnie), potem wchodzi w kierunku wybicia z dźwignią 10×. Stop 1,5×ATR, take profit 5×ATR.'},
- {id:'hold',name:'Kup i trzymaj',lev:1,risk:100,on:true,desc:'Punkt odniesienia: kupuje na spot na starcie i nic nie robi. Płaci tylko prowizję spot i poślizg.'}
+ {id:'rak',name:'Rakieta',lev:5,risk:50,on:true,p:{n:20,st:2}},
+ {id:'ema',name:'Strzała EMA',lev:3,risk:60,on:true,p:{f:9,sl:21,st:3}},
+ {id:'rsi',name:'Ping-pong RSI',lev:4,risk:40,on:true,p:{b:25,st:2.5}},
+ {id:'war',name:'Wariatuncio',lev:20,risk:100,on:true,p:{n:10,vm:1.5,st:1.5,tp:4}},
+ {id:'sqz',name:'Turbo squeeze',lev:10,risk:70,on:true,p:{st:1.5,tp:5}},
+ {id:'hold',name:'Kup i trzymaj',lev:1,risk:100,on:true,p:{}}
 ];
-const cfg=DEFS.map(d=>({...d}));
+const n1=v=>String(v).replace('.',',');
+function descOf(d){const p=d.p,L=`dźwignia ${d.lev}×, stawka ${d.risk}% kapitału`;return{
+ rak:`Wybicie z kanału Donchiana (${p.n} świec). Kupuje przy nowym maksimum, gra na spadek przy nowym minimum. Stop kroczący ${n1(p.st)}×ATR; ${L}.`,
+ ema:`Przecięcie średnich EMA ${p.f} i ${p.sl}. Zawsze w rynku: przy każdym przecięciu odwraca pozycję. Stop awaryjny ${n1(p.st)}×ATR; ${L}.`,
+ rsi:`Gra przeciw skrajnościom: RSI(14) poniżej ${p.b} kupuje, powyżej ${100-p.b} gra na spadek, wychodzi przy RSI 50. Stop ${n1(p.st)}×ATR; ${L}.`,
+ war:`Wybicie z ${p.n} świec potwierdzone wolumenem ${n1(p.vm)}× średniej, stop kroczący ${n1(p.st)}×ATR, take profit ${n1(p.tp)}×ATR. Po zysku dokłada do pozycji (piramidowanie); ${L}. Wszystko albo nic.`,
+ sqz:`Czeka na ściśnięcie wstęg Bollingera (zmienność na dnie), potem wchodzi w kierunku wybicia. Stop ${n1(p.st)}×ATR, take profit ${n1(p.tp)}×ATR; ${L}.`,
+ hold:'Punkt odniesienia: kupuje na spot na starcie i nic nie robi. Płaci tylko prowizję spot i poślizg.'}[d.id]}
+
+const cfg=DEFS.map(d=>({...d,p:{...d.p}}));
+let QUIET=false;
 let C=[],S=[],ptr=0,timer=null,paused=false,liveT=null,sel=3,logFilter='sel',P={},lastPx=0,warm=60,running=false;
 
-const fmt=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('pl-PL',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
+const fmt=(v,d=2)=>QUIET?'':Number.isFinite(v)?v.toLocaleString('pl-PL',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
 const usd=v=>fmt(v,2)+' $';
 const pct=v=>(v>=0?'+':'')+fmt(v,1)+'%';
 const pfmt=v=>v>=1000?fmt(v,1):v>=1?fmt(v,3):v>=0.01?fmt(v,5):fmt(v,8);
@@ -239,16 +268,13 @@ function ind(i){
  const pi=p&&p.I||{};
  const tr=p?Math.max(c.h-c.l,Math.abs(c.h-p.c),Math.abs(c.l-p.c)):c.h-c.l;
  I.atr=pi.atr==null?tr:(pi.atr*13+tr)/14;
- const k9=2/10,k21=2/22;
- I.e9=pi.e9==null?c.c:c.c*k9+pi.e9*(1-k9);
- I.e21=pi.e21==null?c.c:c.c*k21+pi.e21*(1-k21);
+ for(const n of [5,9,13,20,21,50]){const k=2/(n+1),key='e'+n;I[key]=pi[key]==null?c.c:c.c*k+pi[key]*(1-k)}
  const ch=p?c.c-p.c:0;
  I.ag=pi.ag==null?Math.max(ch,0):(pi.ag*13+Math.max(ch,0))/14;
  I.al=pi.al==null?Math.max(-ch,0):(pi.al*13+Math.max(-ch,0))/14;
  I.rsi=I.al===0?100:100-100/(1+I.ag/I.al);
  const win=(n,f)=>{let a=[];for(let j=Math.max(0,i-n);j<i;j++)a.push(f(C[j]));return a};
- I.hi20=Math.max(...win(20,x=>x.h));I.lo20=Math.min(...win(20,x=>x.l));
- I.hi10=Math.max(...win(10,x=>x.h));I.lo10=Math.min(...win(10,x=>x.l));
+ for(const n of [10,20,40]){let h=-Infinity,l=Infinity;for(let j=Math.max(0,i-n);j<i;j++){if(C[j].h>h)h=C[j].h;if(C[j].l<l)l=C[j].l}I['hi'+n]=h;I['lo'+n]=l}
  const vv=win(20,x=>x.v);I.vavg=vv.reduce((a,b)=>a+b,0)/Math.max(1,vv.length);
  const cc=win(20,x=>x.c).concat([c.c]).slice(-20),m=cc.reduce((a,b)=>a+b,0)/cc.length;
  const sd=Math.sqrt(cc.reduce((a,b)=>a+(b-m)**2,0)/cc.length);
@@ -261,9 +287,9 @@ function ind(i){
 }
 
 /* ---------- engine ---------- */
-function newStrat(d,dep){return{...d,cash:dep,dep,pos:null,eq:[],peak:dep,mdd:0,trades:0,wins:0,fee:0,slipC:0,fund:0,liq:0,liqLoss:0,pnlGross:0,dead:false,marks:[],log:[]}}
+function newStrat(d,dep){return{...d,p:{...d.p},cash:dep,dep,pos:null,eq:[],peak:dep,mdd:0,trades:0,wins:0,fee:0,slipC:0,fund:0,liq:0,liqLoss:0,pnlGross:0,dead:false,marks:[],log:[]}}
 function equity(s,price){return s.pos?s.cash+s.pos.side*s.pos.qty*(price-s.pos.entry):s.cash}
-function say(s,c,html){const e={t:c.t,s:s.id,name:s.name,html};s.log.push(e);if(s.log.length>400)s.log.shift();allLog.push(e);if(allLog.length>800)allLog.shift()}
+function say(s,c,html){if(QUIET)return;const e={t:c.t,s:s.id,name:s.name,html};s.log.push(e);if(s.log.length>400)s.log.shift();allLog.push(e);if(allLog.length>800)allLog.shift()}
 let allLog=[];
 function open(s,c,side,why,stop,tp){
  const spot=s.lev===1&&side>0&&s.id==='hold';
@@ -274,7 +300,7 @@ function open(s,c,side,why,stop,tp){
  s.cash-=fee;s.fee+=fee;s.slipC+=slipCost;
  const liq=s.lev>1?fill*(1-side*(1/s.lev-P.mmr/100)):null;
  s.pos={side,qty,entry:fill,margin,lev:s.lev,stop,tp,liq,t:c.t,adds:0,spot};
- s.trades++;s.marks.push({t:c.t,p:fill,type:side>0?'L':'S'});
+ s.trades++;if(!QUIET)s.marks.push({t:c.t,p:fill,type:side>0?'L':'S'});
  say(s,c,`<b>${side>0?'LONG':'SHORT'} ${s.lev}×</b> po ${pfmt(fill)}. Wkład ${usd(margin)}, pozycja ${usd(notional)}. Prowizja <b>${usd(fee)}</b>, poślizg ~${usd(slipCost)}.${liq?` Likwidacja przy ${pfmt(liq)}.`:''}${stop?` Stop ${pfmt(stop)}.`:''} <em>Powód: ${why}</em>`);
 }
 function addTo(s,c,why){
@@ -284,7 +310,7 @@ function addTo(s,c,why){
  s.cash-=fee;s.fee+=fee;s.slipC+=notional*sl;
  p.entry=(p.entry*p.qty+fill*qty)/(p.qty+qty);p.qty+=qty;p.margin+=margin;p.adds++;
  p.liq=p.entry*(1-p.side*(1/s.lev-P.mmr/100));
- s.marks.push({t:c.t,p:fill,type:p.side>0?'L':'S'});
+ if(!QUIET)s.marks.push({t:c.t,p:fill,type:p.side>0?'L':'S'});
  say(s,c,`<b>Dokłada</b> ${usd(notional)} do pozycji po ${pfmt(fill)}. Średnia cena wejścia ${pfmt(p.entry)}, nowa likwidacja ${pfmt(p.liq)}. Prowizja ${usd(fee)}. <em>Powód: ${why}</em>`);
 }
 function close(s,c,price,why,isLiq){
@@ -294,7 +320,7 @@ function close(s,c,price,why,isLiq){
  else{const fill=price*(1-p.side*sl);pnl=p.side*p.qty*(fill-p.entry);fee=p.qty*fill*fr;s.slipC+=p.qty*fill*sl;price=fill}
  s.cash+=pnl-fee;s.fee+=isLiq?0:fee;s.pnlGross+=pnl;
  const net=pnl-fee;if(net>0)s.wins++;
- s.marks.push({t:c.t,p:price,type:isLiq?'X':(net>0?'W':'F')});
+ if(!QUIET)s.marks.push({t:c.t,p:price,type:isLiq?'X':(net>0?'W':'F')});
  say(s,c,isLiq?`<b class="dn">LIKWIDACJA</b> przy ${pfmt(price)}. Przepada cały wkład ${usd(p.margin)} i opłata likwidacyjna ${usd(fee)}. <em>Cena ruszyła przeciw pozycji o ${fmt(100/p.lev-P.mmr,2)}%.</em>`:
   `<b>Zamyka</b> ${p.side>0?'long':'short'} po ${pfmt(price)}: <b class="${net>=0?'up':'dn'}">${net>=0?'+':''}${usd(net)}</b> netto (prowizja wyjścia ${usd(fee)}). <em>Powód: ${why}</em>`);
  s.pos=null;
@@ -302,7 +328,7 @@ function close(s,c,price,why,isLiq){
 }
 function step(s,i){
  const c=C[i],I=c.I,pr=C[i-1].I;
- if(s.dead){s.eq.push(s.cash);return}
+ if(s.dead){if(!QUIET)s.eq.push(s.cash);return}
  const p=s.pos;
  if(p){
   // funding
@@ -314,43 +340,43 @@ function step(s,i){
   else if(p.tp&&(p.side>0?fav>=p.tp:fav<=p.tp)){close(s,c,p.tp,'osiągnięty cel zysku (take profit)')}
  }
  if(!s.dead)signal(s,c,I,pr);
- const e=Math.max(0,equity(s,c.c));s.eq.push(e);
+ const e=Math.max(0,equity(s,c.c));if(!QUIET)s.eq.push(e);
  s.peak=Math.max(s.peak,e);s.mdd=Math.max(s.mdd,s.peak?1-e/s.peak:0);
 }
 function signal(s,c,I,pr){
- const p=s.pos,A=I.atr;
+ const p=s.pos,A=I.atr,q=s.p;
  if(s.id==='hold'){if(!p&&!s.trades)open(s,c,1,'strategia odniesienia: kupuje raz na starcie');return}
- if(s.id==='rak'){
-  if(p){if(p.side>0)p.stop=Math.max(p.stop,c.c-2*A);else p.stop=Math.min(p.stop,c.c+2*A);
-   if(p.side>0&&c.c<I.lo20)close(s,c,c.c,'cena spadła pod minimum 20 świec');
-   else if(p.side<0&&c.c>I.hi20)close(s,c,c.c,'cena wybiła ponad maksimum 20 świec');}
-  if(!s.pos){if(c.c>I.hi20)open(s,c,1,`zamknięcie ${pfmt(c.c)} powyżej maksimum 20 świec (${pfmt(I.hi20)})`,c.c-2*A);
-   else if(c.c<I.lo20)open(s,c,-1,`zamknięcie ${pfmt(c.c)} poniżej minimum 20 świec (${pfmt(I.lo20)})`,c.c+2*A);}
+ if(s.id==='rak'){const hi=I['hi'+q.n],lo=I['lo'+q.n];
+  if(p){if(p.side>0)p.stop=Math.max(p.stop,c.c-q.st*A);else p.stop=Math.min(p.stop,c.c+q.st*A);
+   if(p.side>0&&c.c<lo)close(s,c,c.c,`cena spadła pod minimum ${q.n} świec`);
+   else if(p.side<0&&c.c>hi)close(s,c,c.c,`cena wybiła ponad maksimum ${q.n} świec`);}
+  if(!s.pos){if(c.c>hi)open(s,c,1,`zamknięcie ${pfmt(c.c)} powyżej maksimum ${q.n} świec (${pfmt(hi)})`,c.c-q.st*A);
+   else if(c.c<lo)open(s,c,-1,`zamknięcie ${pfmt(c.c)} poniżej minimum ${q.n} świec (${pfmt(lo)})`,c.c+q.st*A);}
  }
  if(s.id==='ema'){
-  const up=I.e9>I.e21,wasUp=pr.e9>pr.e21;
+  const up=I['e'+q.f]>I['e'+q.sl],wasUp=pr['e'+q.f]>pr['e'+q.sl];
   if(up!==wasUp){if(p)close(s,c,c.c,'średnie EMA przecięły się w drugą stronę');
-   open(s,c,up?1:-1,`EMA9 przecięła EMA21 ${up?'od dołu':'od góry'}`,up?c.c-3*A:c.c+3*A);}
+   open(s,c,up?1:-1,`EMA${q.f} przecięła EMA${q.sl} ${up?'od dołu':'od góry'}`,up?c.c-q.st*A:c.c+q.st*A);}
  }
  if(s.id==='rsi'){
   if(p&&((p.side>0&&I.rsi>=50)||(p.side<0&&I.rsi<=50)))close(s,c,c.c,`RSI wrócił do środka (${fmt(I.rsi,0)})`);
-  if(!s.pos){if(I.rsi<25)open(s,c,1,`RSI ${fmt(I.rsi,0)}: rynek wyprzedany`,c.c-2.5*A);
-   else if(I.rsi>75)open(s,c,-1,`RSI ${fmt(I.rsi,0)}: rynek wykupiony`,c.c+2.5*A);}
+  if(!s.pos){if(I.rsi<q.b)open(s,c,1,`RSI ${fmt(I.rsi,0)}: rynek wyprzedany`,c.c-q.st*A);
+   else if(I.rsi>100-q.b)open(s,c,-1,`RSI ${fmt(I.rsi,0)}: rynek wykupiony`,c.c+q.st*A);}
  }
- if(s.id==='war'){
+ if(s.id==='war'){const hi=I['hi'+q.n],lo=I['lo'+q.n];
   if(p){
-   if(p.side>0)p.stop=Math.max(p.stop,c.c-1.5*A);else p.stop=Math.min(p.stop,c.c+1.5*A);
+   if(p.side>0)p.stop=Math.max(p.stop,c.c-q.st*A);else p.stop=Math.min(p.stop,c.c+q.st*A);
    if(p.adds<2&&p.side*(c.c-p.entry)>1.5*A)addTo(s,c,'pozycja jest 1,5×ATR na plusie, idzie za ciosem');
   }else{
-   const vol=c.v>I.vavg*1.5;
-   if(c.c>I.hi10&&vol)open(s,c,1,`wybicie ponad ${pfmt(I.hi10)} przy wolumenie ${fmt(c.v/I.vavg,1)}× średniej`,c.c-1.5*A,c.c+4*A);
-   else if(c.c<I.lo10&&vol)open(s,c,-1,`przebicie ${pfmt(I.lo10)} przy wolumenie ${fmt(c.v/I.vavg,1)}× średniej`,c.c+1.5*A,c.c-4*A);
+   const vol=c.v>I.vavg*q.vm;
+   if(c.c>hi&&vol)open(s,c,1,`wybicie ponad ${pfmt(hi)} przy wolumenie ${fmt(c.v/I.vavg,1)}× średniej`,c.c-q.st*A,c.c+q.tp*A);
+   else if(c.c<lo&&vol)open(s,c,-1,`przebicie ${pfmt(lo)} przy wolumenie ${fmt(c.v/I.vavg,1)}× średniej`,c.c+q.st*A,c.c-q.tp*A);
   }
  }
  if(s.id==='sqz'){
   if(!p&&pr.sqRecent>0){
-   if(c.c>I.bbu)open(s,c,1,'po ściśnięciu zmienności cena wybiła górną wstęgę Bollingera',c.c-1.5*A,c.c+5*A);
-   else if(c.c<I.bbl)open(s,c,-1,'po ściśnięciu zmienności cena wybiła dolną wstęgę Bollingera',c.c+1.5*A,c.c-5*A);
+   if(c.c>I.bbu)open(s,c,1,'po ściśnięciu zmienności cena wybiła górną wstęgę Bollingera',c.c-q.st*A,c.c+q.tp*A);
+   else if(c.c<I.bbl)open(s,c,-1,'po ściśnięciu zmienności cena wybiła dolną wstęgę Bollingera',c.c+q.st*A,c.c-q.tp*A);
   }
  }
 }
@@ -429,7 +455,7 @@ function render(){
  $('eqTitle').textContent=`${b.name} prowadzi: ${pct(bx.ret)}`+(S.some(q=>q.dead)?`, bankrutów: ${S.filter(q=>q.dead).length}`:'');
  $('leg').innerHTML=S.map((q,i)=>`<span><i style="background:${COLORS[DEFS.findIndex(d=>d.id===q.id)]}"></i>${esc(q.name)}</span>`).join('')+'<span>skala logarytmiczna</span>';
  renderTable(st);
- $('desc').innerHTML=`<b style="color:var(--ink)">${esc(s.name)}:</b> ${esc(s.desc)}`;
+ $('desc').innerHTML=`<b style="color:var(--ink)">${esc(s.name)}:</b> ${esc(descOf(s))}`;
  $('pxTitle').textContent=`${P.sym} ${P.itv}: transakcje strategii ${s.name}`;
  renderLog();renderCosts(s,x);drawEq();drawPx();
 }
@@ -518,13 +544,13 @@ async function topMarkets(n){
  throw new Error('ticker');
 }
 function simulate(candles){
- const sv={C,S,allLog,lastPx};
+ const sv={C,S,allLog,lastPx};QUIET=true;
  C=candles;for(let i=0;i<C.length;i++){C[i].I=null;ind(i)}
  S=cfg.filter(d=>d.on).map(d=>newStrat(d,P.dep));allLog=[];
  for(let i=warm;i<C.length;i++)S.forEach(q=>step(q,i));
  lastPx=C[C.length-1].c;
  const out=S.map(q=>{const x=stats(q);return{id:q.id,name:q.name,cur:x.cur,ret:x.ret,net:x.net,costs:x.costs,mdd:q.mdd,trades:q.trades,liq:q.liq,dead:q.dead}});
- ({C,S,allLog,lastPx}=sv);
+ ({C,S,allLog,lastPx}=sv);QUIET=false;
  return out;
 }
 let REP=null;
@@ -602,6 +628,128 @@ $('repOut').addEventListener('click',e=>{const td=e.target.closest('td[data-sym]
  if(![...sel0.options].some(o=>o.value===sym))sel0.add(new Option(sym,sym));sel0.value=sym;
  const want=td.dataset.id;$('spd').value='0';
  start().then(()=>{const i=S.findIndex(q=>q.id===want);if(i>=0){sel=i;render()}document.getElementById('figs').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})})});
+
+/* ---------- walk-forward optimizer ---------- */
+function grid(mode){
+ const F=mode==='f';
+ const LR=F?[[2,30],[2,60],[2,100],[5,30],[5,60],[5,100],[10,30],[10,60],[10,100],[20,30],[20,60],[20,100]]:[[3,50],[3,100],[10,50],[10,100],[20,50],[20,100]];
+ const X=(o)=>Object.entries(o).reduce((acc,[k,vs])=>acc.flatMap(a=>vs.map(v=>({...a,[k]:v}))),[{}]);
+ const fam={
+  rak:X(F?{n:[10,20,40],st:[1.5,2.5,4]}:{n:[10,20],st:[1.5,3]}),
+  ema:(F?[[5,13],[9,21],[20,50]]:[[9,21],[20,50]]).flatMap(([f,sl])=>(F?[2,3,5]:[2,4]).map(st=>({f,sl,st}))),
+  rsi:X(F?{b:[20,25,30],st:[2,3.5]}:{b:[20,30],st:[2.5]}),
+  war:X(F?{n:[10,20],vm:[1.2,1.8],st:[1,2],tp:[3,6]}:{n:[10,20],vm:[1.5],st:[1.5],tp:[3,6]}),
+  sqz:X(F?{st:[1,1.5,2.5],tp:[3,5,8]}:{st:[1.5],tp:[3,6]})
+ };
+ const out=[];
+ for(const [id,ps] of Object.entries(fam))for(const p of ps)for(const [lev,risk] of LR)out.push({id,name:DEFS.find(d=>d.id===id).name,lev,risk,p});
+ out.push({id:'hold',name:'Kup i trzymaj',lev:1,risk:100,p:{}});
+ return out;
+}
+const DCACHE=new Map();
+const tick0=()=>new Promise(r=>setTimeout(r,0));
+async function optimize(){
+ const btn=$('oRun');btn.disabled=true;clearInterval(timer);clearInterval(liveT);timer=liveT=null;
+ const svP=P,svC=C;readP();const base={...P};
+ const itvs=[...$('oItv').querySelectorAll('input:checked')].map(x=>x.value);
+ const M=+$('oMk').value,N=+$('oN').value,K=+$('oK').value,G=grid($('oG').value);
+ const prog=$('oProg'),bar=prog.firstElementChild,info=h=>$('oInfo').innerHTML=h;
+ const fin=()=>{btn.disabled=false;prog.hidden=true;P=svP.dep?svP:base;C=svC;QUIET=false};
+ if(!itvs.length){info('<b class="dn">Zaznacz co najmniej jeden interwał.</b>');return fin()}
+ prog.hidden=false;bar.style.width='0';
+ let syms;try{syms=await topMarkets(M)}catch(e){info('<b class="dn">Brak połączenia z Binance.</b> Optymalizator potrzebuje prawdziwych danych.');return fin()}
+ // 1. data
+ const jobs=[];for(const sym of syms)for(const itv of itvs)jobs.push({sym,itv});
+ const D=[];let got=0;const q=[...jobs];const st0=$('status').innerHTML;
+ await Promise.all([0,1,2].map(async()=>{while(q.length){const j=q.shift();const key=j.sym+'|'+j.itv+'|'+N;
+  try{let k=DCACHE.get(key);if(!k){k=await fetchKlines(j.sym,j.itv,N);DCACHE.set(key,k)}
+   if(k.length>=warm+K*60){C=k;for(let i=0;i<C.length;i++){C[i].I=null;ind(i)}D.push({...j,c:k})}}catch(e){}
+  got++;bar.style.width=(got/jobs.length*30)+'%';info(`Pobieram dane: ${got} z ${jobs.length} (rynek i interwał)…`)}}));
+ $('status').innerHTML=st0;
+ if(!D.length){info('<b class="dn">Nie udało się pobrać danych.</b>');return fin()}
+ D.sort((a,b)=>(syms.indexOf(a.sym)-syms.indexOf(b.sym))||(itvs.indexOf(a.itv)-itvs.indexOf(b.itv)));
+ // 2. simulate every config on every dataset slice
+ const R=G.map(()=>D.map(()=>new Float32Array(K))),DEAD=G.map(()=>D.map(()=>new Uint8Array(K)));
+ QUIET=true;let t=performance.now(),doneW=0;const total=G.length*D.length;
+ for(let di=0;di<D.length;di++){
+  const d=D[di];C=d.c;P={...base,itv:d.itv,sym:d.sym};
+  const len=Math.floor((C.length-warm)/K);
+  for(let gi=0;gi<G.length;gi++){
+   for(let k=0;k<K;k++){const a=warm+k*len,b=a+len;const s=newStrat(G[gi],1000);
+    for(let i=a;i<b;i++)step(s,i);
+    const e=s.dead?s.cash:Math.max(0,equity(s,C[b-1].c));
+    R[gi][di][k]=Math.log(Math.max(e/1000,0.01));DEAD[gi][di][k]=s.dead||e<10?1:0}
+   doneW++;
+   if(performance.now()-t>40){bar.style.width=(30+doneW/total*70)+'%';info(`Symuluję: ${fmt(doneW/total*100,0)}% (${D[di].sym} ${D[di].itv}, ${G.length} wariantów × ${K} wycinków)…`);await tick0();t=performance.now()}
+  }
+ }
+ QUIET=false;C=svC;
+ // 3. walk-forward per family
+ const fams=[...new Set(G.map(g=>g.id))];
+ const mean=a=>a.reduce((x,y)=>x+y,0)/Math.max(1,a.length);
+ const score=(gi,ks,dis=null)=>{let sum=0,n=0;for(let di=0;di<D.length;di++){if(dis&&!dis.includes(di))continue;for(const k of ks){sum+=R[gi][di][k];n++}}return n?sum/n:-99};
+ const allK=[...Array(K).keys()];
+ const res=fams.map(id=>{
+  const idx=G.map((g,i)=>g.id===id?i:-1).filter(i=>i>=0);
+  const oos=[],oosDead=[],ins=[],picks=[],byItv={};
+  for(let k=1;k<K;k++){
+   const tr=allK.slice(0,k);let best=idx[0],bs=-1e9;
+   for(const gi of idx){const sc=score(gi,tr);if(sc>bs){bs=sc;best=gi}}
+   ins.push(bs);picks.push(best);
+   for(let di=0;di<D.length;di++){const v=R[best][di][k];oos.push(v);oosDead.push(DEAD[best][di][k]);(byItv[D[di].itv]=byItv[D[di].itv]||[]).push(v)}
+  }
+  let fb=idx[0],fs=-1e9;for(const gi of idx){const sc=score(gi,allK);if(sc>fs){fs=sc;fb=gi}}
+  const sorted=[...oos].sort((a,b)=>a-b);
+  return{id,name:G[idx[0]].name,oos:mean(oos),med:sorted[sorted.length>>1],win:oos.filter(v=>v>0).length/oos.length,dead:mean(oosDead),ins:mean(ins),final:fb,finalScore:fs,picks,byItv:Object.fromEntries(Object.entries(byItv).map(([k,v])=>[k,mean(v)])),n:idx.length,stable:new Set(picks).size}
+ }).sort((a,b)=>b.oos-a.oos);
+ OPT={res,G,D,R,DEAD,K,itvs,syms:[...new Set(D.map(d=>d.sym))],base,len:D.map(d=>Math.floor((d.c.length-warm)/K))};
+ renderOpt();fin();
+ info(`Gotowe: ${G.length} wariantów × ${D.length} zestawów danych (${OPT.syms.length} rynków × ${itvs.length} interwałów) × ${K} wycinków, razem ${fmt(G.length*D.length*K,0)} symulacji.`);
+}
+let OPT=null;
+const g2p=v=>(Math.exp(v)-1)*100;
+function cfgLabel(g){const p=g.p;const extra={rak:`kanał ${p.n}, stop ${n1(p.st)}×ATR`,ema:`EMA ${p.f}/${p.sl}, stop ${n1(p.st)}×ATR`,rsi:`RSI ${p.b}/${100-p.b}, stop ${n1(p.st)}×ATR`,war:`kanał ${p.n}, wolumen ${n1(p.vm)}×, stop ${n1(p.st)}, cel ${n1(p.tp)}×ATR`,sqz:`stop ${n1(p.st)}, cel ${n1(p.tp)}×ATR`,hold:'spot, bez dźwigni'}[g.id];return g.id==='hold'?extra:`${g.lev}×, stawka ${g.risk}%, ${extra}`}
+function renderOpt(){
+ const {res,G,D,R,DEAD,K,itvs}=OPT,lead=res[0],w=res.find(r=>r.id!=='hold')||res[0],wg=G[w.final],hold=res.find(r=>r.id==='hold');
+ const sliceDays=itvs.map(it=>{const i=D.findIndex(d=>d.itv===it);return i<0?null:`${it}: ${fmt(OPT.len[i]*itvH[it]/24,1)} dnia`}).filter(Boolean).join(', ');
+ // best interval for winner's final config
+ const perItv=itvs.map(it=>{const dis=D.map((d,i)=>d.itv===it?i:-1).filter(i=>i>=0);let v=[];dis.forEach(di=>{for(let k=0;k<K;k++)v.push(R[w.final][di][k])});return{it,m:v.length?v.reduce((a,b)=>a+b,0)/v.length:-99}}).sort((a,b)=>b.m-a.m);
+ const bestItv=perItv[0].it;
+ const perMk=OPT.syms.map(sym=>{const dis=D.map((d,i)=>d.sym===sym?i:-1).filter(i=>i>=0);let v=[];dis.forEach(di=>{for(let k=0;k<K;k++)v.push(R[w.final][di][k])});return{sym,m:v.reduce((a,b)=>a+b,0)/v.length}}).sort((a,b)=>b.m-a.m);
+ const beatsHold=w.id!=='hold'&&hold&&w.oos>hold.oos;
+ const anyPos=w.oos>0;
+ const top=G.map((g,gi)=>({g,gi,s:0})).filter(x=>x.g.id!=='hold');
+ top.forEach(x=>{let sum=0,pos=0,n=0;for(let di=0;di<D.length;di++)for(let k=0;k<K;k++){sum+=R[x.gi][di][k];pos+=R[x.gi][di][k]>0;n++}x.s=sum/n;x.pos=pos/n});
+ top.sort((a,b)=>b.s-a.s);
+ $('oOut').innerHTML=`<p class="find" style="margin-top:14px">${lead.id==='hold'?`Żadna aktywna metoda nie pokonała zwykłego trzymania. <b>Kup i trzymaj</b> dało poza próbą ${pct(g2p(lead.oos))} na wycinek. Najlepsza z aktywnych była <b>${esc(w.name)}</b>: ${pct(g2p(w.oos))}, zysk w ${fmt(w.win*100,0)}% przypadków.`:`Poza próbą najlepiej sprawdza się <b>${esc(w.name)}</b>: średnio <b class="${anyPos?'up':'dn'}">${pct(g2p(w.oos))}</b> na wycinek, zysk w ${fmt(w.win*100,0)}% przypadków, bankructwa w ${fmt(w.dead*100,1)}%.`} ${lead.id!=='hold'&&hold?(beatsHold?`To lepiej niż kup i trzymaj (${pct(g2p(hold.oos))}).`:`Kup i trzymaj dało ${pct(g2p(hold.oos))}, więc przewaga jest wątpliwa.`):''}${!anyPos?' Uwaga: najlepsza aktywna metoda traci poza próbą, czyli po kosztach nie ma tu przewagi nad rynkiem.':''}</p>
+ <div class="figs" style="margin-bottom:14px">
+  <div class="fig1"><small>${lead.id==='hold'?'Najlepsza aktywna metoda':'Zalecane ustawienia'}</small><strong class="nm">${esc(w.name)}</strong><span>${esc(cfgLabel(wg))}</span></div>
+  <div class="fig1"><small>Najlepszy interwał dla niej</small><strong>${esc(bestItv)}</strong><span>${perItv.map(x=>`${esc(x.it)} ${pct(g2p(x.m))}`).join(' · ')}</span></div>
+  <div class="fig1"><small>W próbie vs poza próbą</small><strong>${pct(g2p(w.ins))} → <span class="${w.oos>=0?'up':'dn'}">${pct(g2p(w.oos))}</span></strong><span>${w.ins-w.oos>0.05?'wyraźne przeuczenie: na nowych danych dużo gorzej':'wynik dość stabilny na nowych danych'}</span></div>
+  <div class="fig1"><small>Najlepsze rynki dla niej</small><strong class="nm">${perMk.slice(0,3).map(x=>esc(x.sym.replace('USDT',''))).join(', ')}</strong><span>najgorsze: ${perMk.slice(-2).map(x=>esc(x.sym.replace('USDT',''))+' '+pct(g2p(x.m))).join(', ')}</span></div>
+ </div>
+ ${w.id!=='hold'?`<button class="go" id="oApply" style="margin-bottom:16px">Zastosuj ${esc(w.name)} w symulatorze</button>`:''}
+ <h2>Ranking metod poza próbą</h2>
+ <div class="scroll"><table><thead><tr><th>Metoda</th><th>Na wycinek</th><th>Mediana</th><th>Zyskowne</th><th>Bankructwa</th><th>W próbie</th><th>Wariantów</th><th>Zmiany wyboru</th><th style="text-align:left">Parametry na całości</th></tr></thead><tbody>
+ ${res.map((r,i)=>`<tr><td><span class="dot" style="background:${COLORS[DEFS.findIndex(d=>d.id===r.id)]}"></span>${esc(r.name)}${i===0?'<span class="win">najlepsza</span>':''}</td><td class="${r.oos>=0?'up':'dn'}">${pct(g2p(r.oos))}</td><td>${pct(g2p(r.med))}</td><td>${fmt(r.win*100,0)}%</td><td class="${r.dead>0?'dn':''}">${fmt(r.dead*100,1)}%</td><td>${pct(g2p(r.ins))}</td><td>${r.n}</td><td>${r.stable}/${K-1}</td><td style="text-align:left;white-space:normal;min-width:16em">${esc(cfgLabel(G[r.final]))}</td></tr>`).join('')}
+ </tbody></table></div>
+ <p class="sub" style="font-size:14px;margin:8px 0 18px">„Na wycinek” to średni wzrost geometryczny na jednym wycinku danych, którego dobór parametrów nie widział (${esc(sliceDays)}). „W próbie” to wynik tych samych wyborów na danych, na których je dobrano. Duża różnica oznacza dopasowanie do szumu. „Zmiany wyboru”: ile różnych wariantów walk-forward wybrał w kolejnych krokach. Im mniej, tym stabilniej.</p>
+ <h2>Metoda × interwał, poza próbą</h2>
+ <div class="scroll"><table class="heat"><thead><tr><th style="text-align:left">Metoda</th>${itvs.map(it=>`<th>${esc(it)}</th>`).join('')}</tr></thead><tbody>
+ ${res.map(r=>`<tr><td>${esc(r.name)}</td>${itvs.map(it=>{const v=r.byItv[it];return v==null?'<td class="z">–</td>':`<td style="background:${heatCol(g2p(v))};color:${heatInk(g2p(v))};cursor:default">${pct(g2p(v))}</td>`}).join('')}</tr>`).join('')}
+ </tbody></table></div>
+ <h2 style="margin-top:18px">10 najlepszych wariantów na całości danych</h2>
+ <div class="scroll"><table><thead><tr><th>Metoda</th><th style="text-align:left">Ustawienia</th><th>Na wycinek</th><th>Zyskowne wycinki</th></tr></thead><tbody>
+ ${top.slice(0,10).map(x=>`<tr><td>${esc(x.g.name)}</td><td style="text-align:left;white-space:normal">${esc(cfgLabel(x.g))}</td><td class="${x.s>=0?'up':'dn'}">${pct(g2p(x.s))}</td><td>${fmt(x.pos*100,0)}%</td></tr>`).join('')}
+ </tbody></table></div>
+ <p class="sub" style="font-size:14px;margin-top:8px">Ta lista jest w próbie: najlepsze z kilkuset prób zawsze wyglądają świetnie przez przypadek. O wyborze metody decyduje ranking poza próbą powyżej.</p>`;
+ const ap=$('oApply');if(ap)ap.onclick=()=>{
+  const d=cfg.find(c=>c.id===w.id);d.lev=wg.lev;d.risk=wg.risk;d.p={...wg.p};d.on=true;
+  $('itv').value=bestItv;const sym=perMk[0].sym,so=$('sym');if(![...so.options].some(o=>o.value===sym))so.add(new Option(sym,sym));so.value=sym;$('spd').value='0';
+  start().then(()=>{const i=S.findIndex(q=>q.id===w.id);if(i>=0){sel=i;render()}$('figs').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})});
+ };
+}
+$('oRun').onclick=optimize;
 $('start').onclick=start;
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Wznów':'Pauza'};
 $('tbl').addEventListener('click',e=>{if(e.target.tagName==='INPUT')return;const tr=e.target.closest('tr[data-id]');if(!tr)return;const i=S.findIndex(q=>q.id===tr.dataset.id);if(i>=0){sel=i;render()}});
