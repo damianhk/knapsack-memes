@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Symulator tradera</title>
+<meta name="claude:search" content="Demo automatycznego inwestora: symulator kilku agresywnych strategii tradingowych na rzeczywistych świecach kryptowalut z Binance, z dźwignią, prowizjami, poślizgiem, finansowaniem i likwidacją. Wpisujesz wpłacony kapitał, wybierasz rynek i oglądasz odtwarzanie historii lub handel na żywo. Ciemny pulpit z krzywymi kapitału, wykresem ceny z transakcjami, tabelą wyników i dziennikiem decyzji po polsku. Backtester, paper trading, bot krypto.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a trading desk screen, dense and exact, plain Polish explanations
+   IDEA a broker's paper-trading terminal with a running audit of every cost
+   PICTURE large equity race of all strategies (log scale), price tape with fills beside it
+   COLOUR plum-black ground, white ink, rose for losses/accent, mint for gains, dusk for quiet lines
+   TYPE Inter Tight 300/700 for figures, Inter for text
+   LAYOUT laptop: control bar, result figures, equity chart + leaderboard, price chart + log, costs; phone: stacked */
+:root{color-scheme:dark;--bg:#1a0f1f;--panel:#24162b;--line:#3a2a42;--ink:#fff;--mute:#b9a9c6;--rose:#ff8fa3;--mint:#6fe3b0;--dusk:#8f7aa8;--gold:#ffd27a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:18px max(3vw,16px)}
+.wrap{max-width:1400px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,44px)/1.05 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 4px;text-wrap:balance}
+h2{font:600 17px/1.3 Inter,sans-serif;margin:0 0 10px}
+.sub{color:var(--mute);margin:0;max-width:75ch}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:14px}
+label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute)}
+input,select,button{font:16px Inter,sans-serif;color:var(--ink);background:#120a16;border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px}
+input[type=number]{width:8.5em}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--rose);outline-offset:1px}
+button{cursor:pointer;background:var(--panel);font-weight:600}
+button.go{background:var(--rose);color:#1a0f1f;border-color:var(--rose)}
+button:hover{filter:brightness(1.15)}
+button:disabled{opacity:.45;cursor:default}
+.status{font-size:13px;color:var(--mute);margin-top:10px;min-height:1.5em}
+.status b{color:var(--ink)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:10px;margin-top:6px}
+.fig1{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.fig1 small{display:block;color:var(--mute);font-size:13px}
+.fig1 strong{display:block;font:300 clamp(24px,3vw,34px)/1.1 "Inter Tight",sans-serif;white-space:nowrap}
+.fig1 span{font-size:13px;color:var(--mute)}
+.fig1 strong span{font-size:inherit}
+.fig1 strong.nm{font-size:clamp(20px,2.2vw,26px);white-space:normal;line-height:1.2;padding-block:3px}
+.up{color:var(--mint)!important}.dn{color:var(--rose)!important}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px}
+@media(max-width:980px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.chart{position:relative;height:340px}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mute);font-weight:500;font-size:13px}
+th:first-child,td:first-child{text-align:left}
+tr.sel{background:#2f1e38}
+tbody tr{cursor:pointer}
+td input,td input[type=number]{width:4.2em;min-height:34px;padding:4px 6px;font-size:14px}
+td input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--rose)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px}
+.log{height:340px;overflow-y:auto;font-size:13.5px;line-height:1.45}
+.log div{padding:7px 0;border-bottom:1px solid var(--line)}
+.log time{color:var(--dusk);margin-right:6px;white-space:nowrap}
+.log em{font-style:normal;color:var(--mute)}
+.costs{display:grid;gap:8px}
+.crow{display:grid;grid-template-columns:9.5em minmax(0,1fr) 7em;gap:10px;align-items:center;font-size:14px}
+.crow .tr{height:14px;background:#120a16;border-radius:4px;overflow:hidden}
+.crow .tr b{display:block;height:100%;background:var(--rose)}
+.crow span:last-child{text-align:right;white-space:nowrap}
+.explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:12px;font-size:14px;color:var(--mute)}
+.explain b{color:var(--ink)}
+.warn{border:1px solid var(--rose);border-radius:10px;padding:10px 14px;color:var(--mute);font-size:14px}
+.warn b{color:var(--rose)}
+details{margin-top:10px;font-size:14px;color:var(--mute)}
+summary{cursor:pointer;color:var(--ink);min-height:30px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.tabs button{min-height:36px;padding:5px 10px;font-size:14px}
+.tabs button.on{background:var(--rose);color:#1a0f1f}
+@media(max-width:600px){.crow{grid-template-columns:7em minmax(0,1fr) 5.5em}.chart{height:260px}table{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Symulator agresywnego tradera</h1>
+<p class="sub">Kilka strategii z dźwignią handluje równolegle na prawdziwych świecach z Binance. Każda dostaje tę samą wpłatę i płaci wszystkie koszty: prowizje, poślizg, finansowanie, a przy złym ruchu także likwidację.</p>
+<div class="bar">
+ <label>Wpłata (USDT)<input id="dep" type="number" value="1000" min="10" step="100"></label>
+ <label>Rynek<select id="sym"><option>BTCUSDT</option><option>ETHUSDT</option><option selected>SOLUSDT</option><option>DOGEUSDT</option><option>XRPUSDT</option><option>BNBUSDT</option><option>PEPEUSDT</option><option>WIFUSDT</option></select></label>
+ <label>Interwał<select id="itv"><option>1m</option><option selected>5m</option><option>15m</option><option>1h</option><option>4h</option><option>1d</option></select></label>
+ <label>Ile świec historii<select id="cnt"><option>500</option><option selected>1500</option><option>3000</option><option>5000</option></select></label>
+ <label>Tempo odtwarzania<select id="spd"><option value="1">wolno</option><option value="5" selected>szybko</option><option value="30">bardzo szybko</option><option value="0">od razu wynik</option></select></label>
+ <button class="go" id="start">Pobierz dane i start</button>
+ <button id="pause" disabled>Pauza</button>
+ <label style="flex-direction:row;align-items:center;gap:8px;min-height:44px"><input id="live" type="checkbox" checked style="min-height:auto;width:20px;height:20px;accent-color:var(--rose)"> potem handluj na żywo</label>
+</div>
+<details><summary>Koszty i ryzyko (edytowalne)</summary>
+<div class="bar">
+ <label>Prowizja futures, taker %<input id="fFut" type="number" value="0.05" step="0.01"></label>
+ <label>Prowizja spot %<input id="fSpot" type="number" value="0.10" step="0.01"></label>
+ <label>Poślizg + spread %<input id="slip" type="number" value="0.03" step="0.01"></label>
+ <label>Finansowanie % / 8h<input id="fund" type="number" value="0.01" step="0.005"></label>
+ <label>Depozyt utrzymania %<input id="mmr" type="number" value="0.5" step="0.1"></label>
+ <label>Podatek od zysku %<input id="tax" type="number" value="19" step="1"></label>
+ <label>Kurs USDT → PLN<input id="pln" type="number" value="3.65" step="0.01"></label>
+</div>
+<p>Domyślne stawki odpowiadają typowym opłatom Binance (futures USDT-M: 0,05% taker, spot: 0,1%) i typowemu finansowaniu 0,01% co 8 godzin. Podatek 19% to polski podatek od zysków kapitałowych. Zmiany działają od następnego startu.</p>
+</details>
+<div class="status" id="status">Wybierz rynek i kliknij start. Pobieram tylko publiczne dane rynkowe z api.binance.com, bez logowania i bez kluczy.</div>
+</div></header>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<div class="figs" id="figs"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid2">
+ <div class="card">
+  <h2 id="eqTitle">Wyścig kapitału</h2>
+  <div class="chart"><canvas id="eq"></canvas></div>
+  <div class="legend" id="leg"></div>
+ </div>
+ <div class="card">
+  <h2>Strategie: kliknij wiersz, żeby śledzić</h2>
+  <div class="scroll"><table id="tbl"><thead><tr><th>Strategia</th><th>Wł.</th><th>Dźw.</th><th>Stawka %</th><th>Kapitał</th><th>Wynik</th><th>Max obsuwa</th><th>Transakcje</th><th>Trafne</th><th>Koszty</th></tr></thead><tbody></tbody></table></div>
+  <div id="desc" style="font-size:14px;color:var(--mute);margin-top:10px"></div>
+ </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid2">
+ <div class="card">
+  <h2 id="pxTitle">Cena i transakcje</h2>
+  <div class="chart"><canvas id="px"></canvas></div>
+  <div class="legend"><span><i style="background:var(--mint)"></i>wejście long / zysk</span><span><i style="background:var(--rose)"></i>wejście short / strata</span><span><i style="background:var(--gold)"></i>stop</span><span><i style="background:#ff4d4d"></i>cena likwidacji</span></div>
+ </div>
+ <div class="card">
+  <div class="tabs" id="logTabs"><button class="on" data-f="sel">Wybrana strategia</button><button data-f="all">Wszystkie</button></div>
+  <div class="log" id="log"><div><em>Tu bot będzie opisywał każdą decyzję: co robi, dlaczego i ile go to kosztuje.</em></div></div>
+ </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid2">
+ <div class="card">
+  <h2 id="costTitle">Na co poszły pieniądze</h2>
+  <div class="costs" id="costs"></div>
+  <p id="costNote" style="font-size:14px;color:var(--mute);margin:12px 0 0"></p>
+ </div>
+ <div class="card">
+  <h2>Jak liczony jest wynik</h2>
+  <div class="explain">
+   <div><b>Prowizja.</b> Pobierana od całej wartości pozycji przy wejściu i wyjściu, nie od wkładu. Przy dźwigni 20× i prowizji 0,05% jeden obrót kosztuje 2% wkładu.</div>
+   <div><b>Poślizg i spread.</b> Zlecenie rynkowe wchodzi trochę gorzej niż cena zamknięcia świecy. Liczony od wartości pozycji w obie strony.</div>
+   <div><b>Finansowanie.</b> Na kontraktach perpetual płaci się co 8h procent od wartości pozycji. Tutaj zawsze jako koszt, czyli wariant pesymistyczny.</div>
+   <div><b>Likwidacja.</b> Gdy strata zje depozyt (1/dźwignia minus depozyt utrzymania), giełda zamyka pozycję i cały wkład przepada. Sprawdzane na najniższej i najwyższej cenie świecy.</div>
+   <div><b>Bez podglądania przyszłości.</b> Sygnał liczony jest na zamkniętej świecy i realizowany po jej cenie zamknięcia z poślizgiem. Stopy działają wewnątrz kolejnych świec.</div>
+   <div><b>Podatek.</b> „Na rękę” to wynik po 19% podatku od zysku. Strata nie jest opodatkowana.</div>
+  </div>
+ </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<div class="warn"><b>To tylko symulacja.</b> Wyniki z przeszłości nie mówią nic pewnego o przyszłości. Strategie nastawione na bardzo szybkie pomnażanie kapitału z dużą dźwignią najczęściej kończą się utratą całej wpłaty, a to widać tu w kolumnie „Max obsuwa”. To nie jest porada inwestycyjna.</div>
+<details><summary>Brak dostępu do Binance? Wczytaj własny plik CSV albo uruchom dane testowe</summary>
+<p>CSV w formacie eksportu Binance: czas otwarcia, open, high, low, close, volume (kolejne kolumny są ignorowane). Taki plik pobierzesz z data.binance.vision.</p>
+<div class="bar"><input type="file" id="csv" accept=".csv,text/csv"><button id="synth">Dane testowe (losowe, nie rzeczywiste)</button></div>
+</details>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const COLORS=['#ff8fa3','#6fe3b0','#7ab8ff','#ffd27a','#c59bff','#9d8fae'];
+const DEFS=[
+ {id:'rak',name:'Rakieta',lev:5,risk:50,on:true,desc:'Wybicie z kanału Donchiana (20 świec). Kupuje przy nowym maksimum, gra na spadek przy nowym minimum. Stop kroczący 2×ATR.'},
+ {id:'ema',name:'Strzała EMA',lev:3,risk:60,on:true,desc:'Przecięcie średnich EMA 9 i 21. Zawsze w rynku: przy każdym przecięciu odwraca pozycję. Stop awaryjny 3×ATR.'},
+ {id:'rsi',name:'Ping-pong RSI',lev:4,risk:40,on:true,desc:'Gra przeciw skrajnościom: RSI(14) poniżej 25 kupuje, powyżej 75 gra na spadek, wychodzi przy RSI 50. Stop 2,5×ATR.'},
+ {id:'war',name:'Wariatuncio',lev:20,risk:100,on:true,desc:'All-in na dźwigni 20×. Wybicie z 10 świec potwierdzone skokiem wolumenu, stop kroczący 1,5×ATR, take profit 4×ATR. Po zysku dokłada do pozycji (piramidowanie). Wszystko albo nic.'},
+ {id:'sqz',name:'Turbo squeeze',lev:10,risk:70,on:true,desc:'Czeka na ściśnięcie wstęg Bollingera (zmienność na dnie), potem wchodzi w kierunku wybicia z dźwignią 10×. Stop 1,5×ATR, take profit 5×ATR.'},
+ {id:'hold',name:'Kup i trzymaj',lev:1,risk:100,on:true,desc:'Punkt odniesienia: kupuje na spot na starcie i nic nie robi. Płaci tylko prowizję spot i poślizg.'}
+];
+const cfg=DEFS.map(d=>({...d}));
+let C=[],S=[],ptr=0,timer=null,paused=false,liveT=null,sel=3,logFilter='sel',P={},lastPx=0,warm=60,running=false;
+
+const fmt=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('pl-PL',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
+const usd=v=>fmt(v,2)+' $';
+const pct=v=>(v>=0?'+':'')+fmt(v,1)+'%';
+const pfmt=v=>v>=1000?fmt(v,1):v>=1?fmt(v,3):v>=0.01?fmt(v,5):fmt(v,8);
+const tfmt=t=>{const d=new Date(t);return d.toLocaleDateString('pl-PL',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'})};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const itvH={'1m':1/60,'5m':5/60,'15m':.25,'1h':1,'4h':4,'1d':24};
+
+/* ---------- data ---------- */
+async function fetchKlines(sym,itv,n){
+ const hosts=['https://api.binance.com','https://data-api.binance.vision'];
+ for(const h of hosts){
+  try{
+   let out=[],end=null;
+   while(out.length<n){
+    const lim=Math.min(1000,n-out.length);
+    const u=`${h}/api/v3/klines?symbol=${sym}&interval=${itv}&limit=${lim}`+(end?`&endTime=${end}`:'');
+    const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);
+    const j=await r.json();if(!j.length)break;
+    out=j.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5],ct:k[6]})).concat(out);
+    end=j[0][0]-1;setStatus(`Pobrano <b>${out.length}</b> z ${n} świec z ${h.replace('https://','')}…`);
+    if(j.length<lim)break;
+   }
+   return out;
+  }catch(e){console.warn(h,e)}
+ }
+ throw new Error('Nie udało się połączyć z Binance');
+}
+function setStatus(h){$('status').innerHTML=h}
+
+/* ---------- indicators (incremental, on array up to i) ---------- */
+function ind(i){
+ const c=C[i],p=C[i-1];
+ const I=C[i].I={};
+ const pi=p&&p.I||{};
+ const tr=p?Math.max(c.h-c.l,Math.abs(c.h-p.c),Math.abs(c.l-p.c)):c.h-c.l;
+ I.atr=pi.atr==null?tr:(pi.atr*13+tr)/14;
+ const k9=2/10,k21=2/22;
+ I.e9=pi.e9==null?c.c:c.c*k9+pi.e9*(1-k9);
+ I.e21=pi.e21==null?c.c:c.c*k21+pi.e21*(1-k21);
+ const ch=p?c.c-p.c:0;
+ I.ag=pi.ag==null?Math.max(ch,0):(pi.ag*13+Math.max(ch,0))/14;
+ I.al=pi.al==null?Math.max(-ch,0):(pi.al*13+Math.max(-ch,0))/14;
+ I.rsi=I.al===0?100:100-100/(1+I.ag/I.al);
+ const win=(n,f)=>{let a=[];for(let j=Math.max(0,i-n);j<i;j++)a.push(f(C[j]));return a};
+ I.hi20=Math.max(...win(20,x=>x.h));I.lo20=Math.min(...win(20,x=>x.l));
+ I.hi10=Math.max(...win(10,x=>x.h));I.lo10=Math.min(...win(10,x=>x.l));
+ const vv=win(20,x=>x.v);I.vavg=vv.reduce((a,b)=>a+b,0)/Math.max(1,vv.length);
+ const cc=win(20,x=>x.c).concat([c.c]).slice(-20),m=cc.reduce((a,b)=>a+b,0)/cc.length;
+ const sd=Math.sqrt(cc.reduce((a,b)=>a+(b-m)**2,0)/cc.length);
+ I.bbw=m?4*sd/m:0;I.bbu=m+2*sd;I.bbl=m-2*sd;
+ const bw=[];for(let j=Math.max(0,i-100);j<i;j++)if(C[j].I)bw.push(C[j].I.bbw);
+ I.bbwMin=bw.length?Math.min(...bw):I.bbw;
+ I.sq=I.bbw<=I.bbwMin*1.1;
+ I.sqRecent=I.sq||(pi.sqRecent>0?pi.sqRecent-1:0);
+ if(I.sq)I.sqRecent=6;
+}
+
+/* ---------- engine ---------- */
+function newStrat(d,dep){return{...d,cash:dep,dep,pos:null,eq:[],peak:dep,mdd:0,trades:0,wins:0,fee:0,slipC:0,fund:0,liq:0,liqLoss:0,pnlGross:0,dead:false,marks:[],log:[]}}
+function equity(s,price){return s.pos?s.cash+s.pos.side*s.pos.qty*(price-s.pos.entry):s.cash}
+function say(s,c,html){const e={t:c.t,s:s.id,name:s.name,html};s.log.push(e);if(s.log.length>400)s.log.shift();allLog.push(e);if(allLog.length>800)allLog.shift()}
+let allLog=[];
+function open(s,c,side,why,stop,tp){
+ const spot=s.lev===1&&side>0&&s.id==='hold';
+ const fr=(spot?P.fSpot:P.fFut)/100,sl=P.slip/100;
+ const eqv=equity(s,c.c);if(eqv<=1)return;
+ const margin=eqv*s.risk/100*0.98;
+ const fill=c.c*(1+side*sl),notional=margin*s.lev,qty=notional/fill,fee=notional*fr,slipCost=notional*sl;
+ s.cash-=fee;s.fee+=fee;s.slipC+=slipCost;
+ const liq=s.lev>1?fill*(1-side*(1/s.lev-P.mmr/100)):null;
+ s.pos={side,qty,entry:fill,margin,lev:s.lev,stop,tp,liq,t:c.t,adds:0,spot};
+ s.trades++;s.marks.push({t:c.t,p:fill,type:side>0?'L':'S'});
+ say(s,c,`<b>${side>0?'LONG':'SHORT'} ${s.lev}×</b> po ${pfmt(fill)}. Wkład ${usd(margin)}, pozycja ${usd(notional)}. Prowizja <b>${usd(fee)}</b>, poślizg ~${usd(slipCost)}.${liq?` Likwidacja przy ${pfmt(liq)}.`:''}${stop?` Stop ${pfmt(stop)}.`:''} <em>Powód: ${why}</em>`);
+}
+function addTo(s,c,why){
+ const p=s.pos,fr=P.fFut/100,sl=P.slip/100;
+ const eqv=equity(s,c.c),free=eqv-p.margin;if(free<eqv*0.15)return;
+ const margin=free*0.9,fill=c.c*(1+p.side*sl),notional=margin*s.lev,qty=notional/fill,fee=notional*fr;
+ s.cash-=fee;s.fee+=fee;s.slipC+=notional*sl;
+ p.entry=(p.entry*p.qty+fill*qty)/(p.qty+qty);p.qty+=qty;p.margin+=margin;p.adds++;
+ p.liq=p.entry*(1-p.side*(1/s.lev-P.mmr/100));
+ s.marks.push({t:c.t,p:fill,type:p.side>0?'L':'S'});
+ say(s,c,`<b>Dokłada</b> ${usd(notional)} do pozycji po ${pfmt(fill)}. Średnia cena wejścia ${pfmt(p.entry)}, nowa likwidacja ${pfmt(p.liq)}. Prowizja ${usd(fee)}. <em>Powód: ${why}</em>`);
+}
+function close(s,c,price,why,isLiq){
+ const p=s.pos,fr=(p.spot?P.fSpot:P.fFut)/100,sl=P.slip/100;
+ let pnl,fee=0;
+ if(isLiq){pnl=-p.margin;fee=p.qty*price*0.005;s.liq++;s.liqLoss+=p.margin+fee}
+ else{const fill=price*(1-p.side*sl);pnl=p.side*p.qty*(fill-p.entry);fee=p.qty*fill*fr;s.slipC+=p.qty*fill*sl;price=fill}
+ s.cash+=pnl-fee;s.fee+=isLiq?0:fee;s.pnlGross+=pnl;
+ const net=pnl-fee;if(net>0)s.wins++;
+ s.marks.push({t:c.t,p:price,type:isLiq?'X':(net>0?'W':'F')});
+ say(s,c,isLiq?`<b class="dn">LIKWIDACJA</b> przy ${pfmt(price)}. Przepada cały wkład ${usd(p.margin)} i opłata likwidacyjna ${usd(fee)}. <em>Cena ruszyła przeciw pozycji o ${fmt(100/p.lev-P.mmr,2)}%.</em>`:
+  `<b>Zamyka</b> ${p.side>0?'long':'short'} po ${pfmt(price)}: <b class="${net>=0?'up':'dn'}">${net>=0?'+':''}${usd(net)}</b> netto (prowizja wyjścia ${usd(fee)}). <em>Powód: ${why}</em>`);
+ s.pos=null;
+ if(s.cash<s.dep*0.01){s.dead=true;s.cash=Math.max(s.cash,0);say(s,c,`<b class="dn">BANKRUCTWO.</b> Zostało ${usd(s.cash)}. Strategia kończy grę.`)}
+}
+function step(s,i){
+ const c=C[i],I=c.I,pr=C[i-1].I;
+ if(s.dead){s.eq.push(s.cash);return}
+ const p=s.pos;
+ if(p){
+  // funding
+  if(!p.spot){const f=p.qty*c.c*P.fund/100*(itvH[P.itv]/8);s.cash-=f;s.fund+=f}
+  // intrabar risk: liquidation first, then stop, then tp
+  const adverse=p.side>0?c.l:c.h,fav=p.side>0?c.h:c.l;
+  if(p.liq&&(p.side>0?adverse<=p.liq:adverse>=p.liq)){close(s,c,p.liq,'',true)}
+  else if(p.stop&&(p.side>0?adverse<=p.stop:adverse>=p.stop)){close(s,c,p.side>0?Math.min(p.stop,c.o):Math.max(p.stop,c.o),'cena dotknęła stopu ochronnego')}
+  else if(p.tp&&(p.side>0?fav>=p.tp:fav<=p.tp)){close(s,c,p.tp,'osiągnięty cel zysku (take profit)')}
+ }
+ if(!s.dead)signal(s,c,I,pr);
+ const e=Math.max(0,equity(s,c.c));s.eq.push(e);
+ s.peak=Math.max(s.peak,e);s.mdd=Math.max(s.mdd,s.peak?1-e/s.peak:0);
+}
+function signal(s,c,I,pr){
+ const p=s.pos,A=I.atr;
+ if(s.id==='hold'){if(!p&&!s.trades)open(s,c,1,'strategia odniesienia: kupuje raz na starcie');return}
+ if(s.id==='rak'){
+  if(p){if(p.side>0)p.stop=Math.max(p.stop,c.c-2*A);else p.stop=Math.min(p.stop,c.c+2*A);
+   if(p.side>0&&c.c<I.lo20)close(s,c,c.c,'cena spadła pod minimum 20 świec');
+   else if(p.side<0&&c.c>I.hi20)close(s,c,c.c,'cena wybiła ponad maksimum 20 świec');}
+  if(!s.pos){if(c.c>I.hi20)open(s,c,1,`zamknięcie ${pfmt(c.c)} powyżej maksimum 20 świec (${pfmt(I.hi20)})`,c.c-2*A);
+   else if(c.c<I.lo20)open(s,c,-1,`zamknięcie ${pfmt(c.c)} poniżej minimum 20 świec (${pfmt(I.lo20)})`,c.c+2*A);}
+ }
+ if(s.id==='ema'){
+  const up=I.e9>I.e21,wasUp=pr.e9>pr.e21;
+  if(up!==wasUp){if(p)close(s,c,c.c,'średnie EMA przecięły się w drugą stronę');
+   open(s,c,up?1:-1,`EMA9 przecięła EMA21 ${up?'od dołu':'od góry'}`,up?c.c-3*A:c.c+3*A);}
+ }
+ if(s.id==='rsi'){
+  if(p&&((p.side>0&&I.rsi>=50)||(p.side<0&&I.rsi<=50)))close(s,c,c.c,`RSI wrócił do środka (${fmt(I.rsi,0)})`);
+  if(!s.pos){if(I.rsi<25)open(s,c,1,`RSI ${fmt(I.rsi,0)}: rynek wyprzedany`,c.c-2.5*A);
+   else if(I.rsi>75)open(s,c,-1,`RSI ${fmt(I.rsi,0)}: rynek wykupiony`,c.c+2.5*A);}
+ }
+ if(s.id==='war'){
+  if(p){
+   if(p.side>0)p.stop=Math.max(p.stop,c.c-1.5*A);else p.stop=Math.min(p.stop,c.c+1.5*A);
+   if(p.adds<2&&p.side*(c.c-p.entry)>1.5*A)addTo(s,c,'pozycja jest 1,5×ATR na plusie, idzie za ciosem');
+  }else{
+   const vol=c.v>I.vavg*1.5;
+   if(c.c>I.hi10&&vol)open(s,c,1,`wybicie ponad ${pfmt(I.hi10)} przy wolumenie ${fmt(c.v/I.vavg,1)}× średniej`,c.c-1.5*A,c.c+4*A);
+   else if(c.c<I.lo10&&vol)open(s,c,-1,`przebicie ${pfmt(I.lo10)} przy wolumenie ${fmt(c.v/I.vavg,1)}× średniej`,c.c+1.5*A,c.c-4*A);
+  }
+ }
+ if(s.id==='sqz'){
+  if(!p&&pr.sqRecent>0){
+   if(c.c>I.bbu)open(s,c,1,'po ściśnięciu zmienności cena wybiła górną wstęgę Bollingera',c.c-1.5*A,c.c+5*A);
+   else if(c.c<I.bbl)open(s,c,-1,'po ściśnięciu zmienności cena wybiła dolną wstęgę Bollingera',c.c+1.5*A,c.c-5*A);
+  }
+ }
+}
+
+/* ---------- run control ---------- */
+function readP(){P={dep:+$('dep').value||1000,fFut:+$('fFut').value,fSpot:+$('fSpot').value,slip:+$('slip').value,fund:+$('fund').value,mmr:+$('mmr').value,tax:+$('tax').value,pln:+$('pln').value||0,itv:$('itv').value,sym:$('sym').value}}
+function reset(){
+ readP();clearInterval(timer);clearInterval(liveT);timer=null;liveT=null;paused=false;
+ for(let i=0;i<C.length;i++)C[i].I=null;
+ for(let i=0;i<C.length;i++)ind(i);
+ S=cfg.filter(d=>d.on).map(d=>newStrat(d,P.dep));allLog=[];
+ if(sel>=S.length)sel=0;
+ ptr=warm;running=true;
+}
+function tick(n){
+ for(let k=0;k<n&&ptr<C.length;k++,ptr++)S.forEach(s=>step(s,ptr));
+ lastPx=C[Math.min(ptr,C.length)-1].c;
+ render();
+ if(ptr>=C.length){clearInterval(timer);timer=null;
+  if($('live').checked&&P.src==='binance')goLive();
+  else setStatus(`Koniec danych. Symulacja objęła <b>${C.length-warm}</b> świec ${esc(P.sym)} ${esc(P.itv)}, od ${tfmt(C[warm].t)} do ${tfmt(C[C.length-1].t)}.`);
+  $('pause').disabled=!liveT;}
+}
+function play(){
+ const sp=+$('spd').value;
+ if(sp===0){tick(1e9);return}
+ timer=setInterval(()=>{if(!paused)tick(sp)},60);
+ $('pause').disabled=false;
+}
+function goLive(){
+ setStatus(`<b>Handel na żywo</b> na ${esc(P.sym)} ${esc(P.itv)}: co 10 s sprawdzam nową świecę. Ostatnia zamknięta: ${tfmt(C[C.length-1].t)}.`);
+ liveT=setInterval(async()=>{
+  if(paused)return;
+  try{
+   const r=await fetch(`https://api.binance.com/api/v3/klines?symbol=${P.sym}&interval=${P.itv}&limit=3`);
+   const j=await r.json();const now=Date.now();
+   lastPx=+j[j.length-1][4];
+   for(const k of j){if(k[6]<now&&k[0]>C[C.length-1].t){C.push({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5],ct:k[6]});ind(C.length-1);S.forEach(s=>step(s,C.length-1));ptr=C.length}}
+   render(true);
+   setStatus(`<b>Na żywo</b> ${esc(P.sym)}: cena ${pfmt(lastPx)}, sprawdzono ${new Date().toLocaleTimeString('pl-PL')}. Nowa świeca co ${esc(P.itv)}.`);
+  }catch(e){setStatus('Na żywo: chwilowy błąd połączenia z Binance, ponawiam za 10 s.')}
+ },10000);
+}
+async function start(){
+ readP();$('start').disabled=true;clearInterval(timer);clearInterval(liveT);
+ try{C=await fetchKlines(P.sym,P.itv,+$('cnt').value);P.src='binance';
+  setStatus(`Pobrano <b>${C.length}</b> prawdziwych świec ${esc(P.sym)} ${esc(P.itv)} z Binance. Odtwarzam od ${tfmt(C[warm].t)}…`);
+  begin();
+ }catch(e){setStatus('<b class="dn">Brak połączenia z Binance.</b> Plik trzeba otworzyć w zwykłej przeglądarce z dostępem do internetu (podgląd w aplikacji może blokować sieć). Możesz też wczytać CSV albo dane testowe na dole strony.')}
+ $('start').disabled=false;
+}
+function begin(){if(C.length<warm+20){setStatus('Za mało świec do symulacji.');return}reset();render();play()}
+
+/* ---------- rendering ---------- */
+function stats(s){
+ const e=s.eq.length?s.eq[s.eq.length-1]:s.dep;const live=equity(s,lastPx||e);const cur=s.dead?s.cash:Math.max(0,s.pos?live:e);
+ const prof=cur-s.dep,tax=prof>0?prof*P.tax/100:0;
+ return{cur,ret:(cur/s.dep-1)*100,net:cur-tax,tax,costs:s.fee+s.slipC+s.fund+s.liqLoss}
+}
+function render(){
+ if(!S.length)return;
+ const st=S.map(stats);
+ let bi=0;st.forEach((x,i)=>{if(x.cur>st[bi].cur)bi=i});
+ const s=S[sel],x=st[sel],b=S[bi],bx=st[bi];
+ const days=C.length>warm?((C[Math.min(ptr,C.length)-1].t-C[warm].t)/864e5):0;
+ const plnS=v=>P.pln?' · '+fmt(v*P.pln,0)+' zł':'';
+ const figs=[
+  ['Wpłacono',usd(P.dep),`na każdą z ${S.length} strategii`+plnS(P.dep)],
+  [`${s.name}: kapitał`,`<span class="${x.ret>=0?'up':'dn'}">${usd(x.cur)}</span>`,`${pct(x.ret)} w ${fmt(days,1)} dni`],
+  [`Na rękę po podatku`,usd(x.net),x.tax?`podatek ${usd(x.tax)}`+plnS(x.net):'brak zysku, brak podatku'],
+  [`Koszty: ${s.name}`,usd(x.costs),`${fmt(x.costs/P.dep*100,1)}% wpłaty`],
+  ['Najlepsza teraz',esc(b.name),`<span class="${bx.ret>=0?'up':'dn'}">${pct(bx.ret)}</span> · ${usd(bx.cur)}`],
+  ['Pozycja',s.pos?`<span class="${s.pos.side>0?'up':'dn'}">${s.pos.side>0?'LONG':'SHORT'} ${s.pos.lev}×</span>`:(s.dead?'<span class="dn">bankrut</span>':'czeka'),s.pos?`od ${pfmt(s.pos.entry)}, teraz ${pfmt(lastPx)}`:`cena ${pfmt(lastPx)}`]
+ ];
+ $('figs').innerHTML=figs.map((f,i)=>`<div class="fig1"><small>${f[0]}</small><strong class="${i>=4?'nm':''}">${f[1]}</strong><span>${f[2]}</span></div>`).join('');
+ $('eqTitle').textContent=`${b.name} prowadzi: ${pct(bx.ret)}`+(S.some(q=>q.dead)?`, bankrutów: ${S.filter(q=>q.dead).length}`:'');
+ $('leg').innerHTML=S.map((q,i)=>`<span><i style="background:${COLORS[DEFS.findIndex(d=>d.id===q.id)]}"></i>${esc(q.name)}</span>`).join('')+'<span>skala logarytmiczna</span>';
+ renderTable(st);
+ $('desc').innerHTML=`<b style="color:var(--ink)">${esc(s.name)}:</b> ${esc(s.desc)}`;
+ $('pxTitle').textContent=`${P.sym} ${P.itv}: transakcje strategii ${s.name}`;
+ renderLog();renderCosts(s,x);drawEq();drawPx();
+}
+function renderTable(st){
+ const tb=$('tbl').tBodies[0];
+ const rows=cfg.map((d,ci)=>{
+  const si=S.findIndex(q=>q.id===d.id),q=S[si],x=st[si];
+  const col=COLORS[ci];
+  return `<tr data-id="${d.id}" class="${si===sel?'sel':''}"><td><span class="dot" style="background:${col}"></span>${esc(d.name)}${q&&q.dead?' <span class="dn">✕</span>':''}</td>
+  <td><input type="checkbox" data-k="on" ${d.on?'checked':''} aria-label="włącz ${esc(d.name)}"></td>
+  <td><input type="number" data-k="lev" value="${d.lev}" min="1" max="125" ${d.id==='hold'?'disabled':''} aria-label="dźwignia"></td>
+  <td><input type="number" data-k="risk" value="${d.risk}" min="5" max="100" step="5" ${d.id==='hold'?'disabled':''} aria-label="stawka"></td>
+  ${q?`<td>${usd(x.cur)}</td><td class="${x.ret>=0?'up':'dn'}">${pct(x.ret)}</td><td>${fmt(q.mdd*100,0)}%</td><td>${q.trades}</td><td>${q.trades?fmt(q.wins/Math.max(1,q.trades-(q.pos?1:0))*100,0)+'%':'–'}</td><td>${usd(x.costs)}</td>`:'<td colspan="6" style="text-align:left;color:var(--mute)">wyłączona</td>'}</tr>`}).join('');
+ if(document.activeElement&&tb.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
+ tb.innerHTML=rows;
+}
+function renderLog(){
+ const L=(logFilter==='sel'?S[sel].log:allLog).slice(-150).reverse();
+ const box=$('log');
+ box.innerHTML=L.length?L.map(e=>`<div><time>${tfmt(e.t)}</time>${logFilter==='all'?`<b style="color:${COLORS[DEFS.findIndex(d=>d.id===e.s)]}">${esc(e.name)}</b> `:''}${e.html}</div>`).join(''):'<div><em>Strategia jeszcze nic nie zrobiła. Czeka na swój sygnał.</em></div>';
+}
+function renderCosts(s,x){
+ const items=[['Prowizje',s.fee],['Poślizg i spread',s.slipC],['Finansowanie',s.fund],['Likwidacje',s.liqLoss],['Podatek (19%)',x.tax]];
+ const mx=Math.max(...items.map(i=>i[1]),1e-9);
+ $('costTitle').textContent=`Na co poszły pieniądze: ${s.name}`;
+ $('costs').innerHTML=items.map(i=>`<div class="crow"><span>${i[0]}</span><span class="tr"><b style="width:${i[1]/mx*100}%"></b></span><span>${usd(i[1])}</span></div>`).join('');
+ const gross=s.pnlGross;
+ $('costNote').innerHTML=`Z samych ruchów ceny strategia zarobiłaby <b style="color:var(--ink)">${usd(gross+(s.pos?s.pos.side*s.pos.qty*(lastPx-s.pos.entry):0))}</b> (likwidacje wliczone jako stracony wkład). Prowizje, poślizg i finansowanie zabrały razem ${usd(s.fee+s.slipC+s.fund)}, czyli ${fmt((s.fee+s.slipC+s.fund)/P.dep*100,1)}% wpłaty. ${s.trades>0?`Średnio ${usd((s.fee+s.slipC)/s.trades)} na transakcję.`:''}`;
+}
+function canvas(id){
+ const cv=$(id),r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+ cv.width=r.width*dpr;cv.height=r.height*dpr;const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,r.width,r.height);
+ g.font='13px Inter,sans-serif';return{g,W:r.width,H:r.height}
+}
+function drawEq(){
+ const {g,W,H}=canvas('eq');if(!S.length)return;
+ const L=56,R=12,T=10,B=26,n=Math.max(...S.map(s=>s.eq.length));if(n<2)return;
+ let lo=Infinity,hi=-Infinity;S.forEach(s=>s.eq.forEach(v=>{const w=Math.max(v,P.dep*0.01);lo=Math.min(lo,w);hi=Math.max(hi,w)}));
+ lo=Math.min(lo,P.dep*0.9);hi=Math.max(hi,P.dep*1.1);
+ const ly=v=>Math.log(Math.max(v,P.dep*0.01)),y=v=>T+(H-T-B)*(1-(ly(v)-ly(lo))/(ly(hi)-ly(lo))),xx=i=>L+(W-L-R)*i/(n-1);
+ g.strokeStyle='#3a2a42';g.fillStyle='#b9a9c6';g.lineWidth=1;
+ const ticks=[];for(let e=-3;e<=6;e++)for(const m of[1,2,5]){const v=P.dep*m*10**e/1;if(v>=lo&&v<=hi)ticks.push(v)}
+ const tk=ticks.length>7?ticks.filter((_,i)=>i%2===0):ticks;
+ tk.forEach(v=>{const yy=y(v);g.beginPath();g.moveTo(L,yy);g.lineTo(W-R,yy);g.stroke();g.fillText(v>=1e4?fmt(v/1e3,0)+'k':fmt(v,0),4,yy+4)});
+ g.strokeStyle='#8f7aa8';g.setLineDash([4,4]);g.beginPath();g.moveTo(L,y(P.dep));g.lineTo(W-R,y(P.dep));g.stroke();g.setLineDash([]);
+ const t0=C[warm],t1=C[Math.min(ptr,C.length)-1];g.fillText(tfmt(t0.t),L,H-6);const tw=g.measureText(tfmt(t1.t)).width;g.fillText(tfmt(t1.t),W-R-tw,H-6);
+ S.forEach((s,si)=>{const col=COLORS[DEFS.findIndex(d=>d.id===s.id)];g.strokeStyle=col;g.lineWidth=si===sel?2.6:1.3;g.globalAlpha=si===sel?1:.75;g.beginPath();
+  const step=Math.max(1,Math.floor(s.eq.length/(W*1.5)));
+  for(let i=0;i<s.eq.length;i+=step){const X=xx(i),Y=y(s.eq[i]);i?g.lineTo(X,Y):g.moveTo(X,Y)}g.stroke();g.globalAlpha=1});
+}
+function drawPx(){
+ const {g,W,H}=canvas('px');if(!S.length)return;
+ const s=S[sel],end=Math.min(ptr,C.length),win=Math.min(end-warm,Math.max(60,Math.floor(W/3))),st=end-win;if(win<2)return;
+ const seg=C.slice(st,end);const L=8,R=70,T=10,B=26;
+ let lo=Math.min(...seg.map(c=>c.l)),hi=Math.max(...seg.map(c=>c.h));
+ const p=s.pos;if(p){[p.stop,p.liq,p.tp].forEach(v=>{if(v&&v>lo*0.8&&v<hi*1.2){lo=Math.min(lo,v);hi=Math.max(hi,v)}})}
+ const pad=(hi-lo)*0.05;lo-=pad;hi+=pad;
+ const y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo)),cw=(W-L-R)/win,x=i=>L+cw*(i+.5);
+ g.fillStyle='#b9a9c6';g.strokeStyle='#3a2a42';
+ for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,yy=y(v);g.beginPath();g.moveTo(L,yy);g.lineTo(W-R,yy);g.stroke();g.fillText(pfmt(v),W-R+6,yy+4)}
+ seg.forEach((c,i)=>{const up=c.c>=c.o;g.strokeStyle=g.fillStyle=up?'#6fe3b0':'#ff8fa3';g.globalAlpha=.85;
+  g.beginPath();g.moveTo(x(i),y(c.h));g.lineTo(x(i),y(c.l));g.stroke();
+  const bh=Math.max(1,Math.abs(y(c.o)-y(c.c)));g.fillRect(x(i)-Math.max(1,cw*.35),Math.min(y(c.o),y(c.c)),Math.max(2,cw*.7),bh)});
+ g.globalAlpha=1;
+ const t0=seg[0].t;
+ s.marks.filter(m=>m.t>=t0).forEach(m=>{const i=Math.round((m.t-t0)/(seg[1].t-t0));const X=x(i),Y=y(m.p);
+  g.fillStyle={L:'#6fe3b0',S:'#ff8fa3',W:'#6fe3b0',F:'#ff8fa3',X:'#ff4d4d'}[m.type];g.strokeStyle='#1a0f1f';g.lineWidth=2;g.beginPath();
+  if(m.type==='L'){g.moveTo(X,Y);g.lineTo(X-6,Y+10);g.lineTo(X+6,Y+10)}else if(m.type==='S'){g.moveTo(X,Y);g.lineTo(X-6,Y-10);g.lineTo(X+6,Y-10)}else if(m.type==='X'){g.arc(X,Y,7,0,7)}else{g.rect(X-4,Y-4,8,8)}
+  g.closePath();g.stroke();g.fill()});
+ g.lineWidth=1.5;
+ const hl=(v,col,lab)=>{if(!v||v<lo||v>hi)return;g.strokeStyle=col;g.setLineDash([5,4]);g.beginPath();g.moveTo(L,y(v));g.lineTo(W-R,y(v));g.stroke();g.setLineDash([]);g.fillStyle=col;g.fillText(lab,L+4,y(v)-4)};
+ if(p){hl(p.entry,'#ffffff','wejście');hl(p.stop,'#ffd27a','stop');hl(p.tp,'#6fe3b0','cel');hl(p.liq,'#ff4d4d','likwidacja')}
+ g.fillStyle='#b9a9c6';g.fillText(tfmt(seg[0].t),L,H-6);const tw=g.measureText(tfmt(seg[seg.length-1].t)).width;g.fillText(tfmt(seg[seg.length-1].t),W-R-tw,H-6);
+}
+
+/* ---------- events ---------- */
+$('start').onclick=start;
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Wznów':'Pauza'};
+$('tbl').addEventListener('click',e=>{if(e.target.tagName==='INPUT')return;const tr=e.target.closest('tr[data-id]');if(!tr)return;const i=S.findIndex(q=>q.id===tr.dataset.id);if(i>=0){sel=i;render()}});
+$('tbl').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;const d=cfg.find(q=>q.id===e.target.closest('tr').dataset.id);
+ d[k]=k==='on'?e.target.checked:Math.max(1,+e.target.value||1);if(k==='risk')d.risk=Math.min(100,d.risk);
+ if(C.length>warm){const wasLive=!!liveT;const sid=S[sel]&&S[sel].id;reset();sel=Math.max(0,S.findIndex(q=>q.id===sid));tick(1e9);if(!wasLive)clearInterval(liveT);setStatus(`Przeliczono wszystko od nowa z nowymi ustawieniami: ${esc(d.name)}.`+(wasLive?'':''))}else renderTable([])});
+$('logTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;logFilter=b.dataset.f;[...$('logTabs').children].forEach(x=>x.classList.toggle('on',x===b));if(S.length)renderLog()});
+$('csv').onchange=async e=>{const f=e.target.files[0];if(!f)return;const txt=await f.text();
+ C=txt.trim().split(/\r?\n/).map(l=>l.split(',')).filter(a=>!isNaN(+a[1])).map(a=>{let t=+a[0];if(t>1e14)t=Math.floor(t/1000);return{t,o:+a[1],h:+a[2],l:+a[3],c:+a[4],v:+a[5]}});
+ readP();P.src='csv';setStatus(`Wczytano <b>${C.length}</b> świec z pliku ${esc(f.name)}.`);begin()};
+$('synth').onclick=()=>{let p=100,t=Date.now()-2000*3e5,s=7;const r=()=>(s=s*16807%2147483647)/2147483647;C=[];
+ for(let i=0;i<2000;i++){const o=p,vol=0.004*(1+(i%300<60?2:0));p=o*Math.exp((r()-0.5)*vol*3.4);const h=Math.max(o,p)*(1+r()*vol),l=Math.min(o,p)*(1-r()*vol);C.push({t:t+i*3e5,o,h,l,c:p,v:100+r()*200+(r()<.05?600:0)})}
+ readP();P.src='synth';P.itv='5m';P.sym='TEST (losowe)';setStatus('<b>Dane testowe, losowe, nie rzeczywiste.</b> Służą tylko do sprawdzenia, jak działa pulpit.');begin()};
+const roR=new ResizeObserver(()=>{if(S.length){drawEq();drawPx()}});roR.observe($('eq'));roR.observe($('px'));
+renderTable([]);
+}
+</script>
+</body>
+</html>
