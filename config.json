@@ -1,0 +1,23 @@
+{
+  "deposit": 1000,
+  "fees": { "taker": 0.0005, "maker": 0.0002, "spot": 0.001 },
+  "fallbackSlip": 0.0005,
+  "spotSlip": 0.0005,
+  "minNotional": 5,
+  "dailyLoss": 0.4,
+  "bustAt": 0.05,
+  "autoRefillH": 6,
+  "watchTop": 20,
+  "moverSlots": 10,
+  "depthTop": 8,
+  "watchRefreshMin": 5,
+  "moverMinQv": 20000000,
+  "boss": { "intervalMin": 60, "lookbackH": 6, "k": 20, "minW": 0.05, "maxW": 0.5, "cost": 0.001 },
+  "bots": {
+    "rak": { "lev": 10, "stake": 0.4, "maxPos": 2, "volMult": 4, "minRet": 0.006, "stopAtr": 1.5, "trailAtr": 1.5, "timeStop": 45 },
+    "liq": { "lev": 10, "stake": 0.4, "maxPos": 2, "windowSec": 60, "minUsd": 100000, "qvFrac": 0.0002, "bounceAtr": 0.5, "tpAtr": 2, "waitSec": 180, "coolMin": 10, "timeStop": 20 },
+    "fund": { "lev": 3, "stake": 0.45, "maxPairs": 2, "entryRate": 0.0005, "exitRate": 0.0001, "minQv": 20000000, "maxHoldH": 72, "maxAdverse": 0.2 },
+    "ob": { "lev": 10, "stake": 0.3, "maxPos": 2, "imb": 0.68, "maxSpread": 0.0003, "tpPct": 0.0015, "stopPct": 0.0025, "ttlSec": 15, "timeStop": 5 },
+    "trend": { "lev": 5, "stake": 0.3, "symbols": ["BTCUSDT", "ETHUSDT", "SOLUSDT"], "tf": 15, "n": 20, "trailAtr": 2.5 }
+  }
+}

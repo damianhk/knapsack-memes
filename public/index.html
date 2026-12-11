@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1a0f1f">
+<title>Trader na żywo</title>
+<meta name="claude:search" content="Pulpit wirtualnego tradera działającego 24/7 na prawdziwym rynku Binance Futures. Pokazuje kilka botów z różnymi chwytami, szefa rozdzielającego kapitał, otwarte pozycje, koszty, likwidacje i dziennik decyzji po polsku. Ciemny pulpit giełdowy z wykresem kapitału, tabelami i radarem rynku. Paper trading, bot krypto.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a live trading desk, dense, exact, plain Polish
+   IDEA a broker's paper-trading monitor with an audit trail of every decision and cost
+   PICTURE the equity race of all bots and the boss portfolio since start
+   COLOUR plum-black ground, white ink, rose accent and losses, mint gains, dusk quiet lines
+   TYPE Inter Tight 300/700 figures, Inter text
+   LAYOUT laptop: status, figures, chart + bots, positions + log, radar + trades; phone: stacked */
+:root{color-scheme:dark;--bg:#1a0f1f;--panel:#24162b;--line:#3a2a42;--ink:#fff;--mute:#b9a9c6;--rose:#ff8fa3;--mint:#6fe3b0;--dusk:#8f7aa8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:14px max(3vw,16px)}
+.wrap{max-width:1400px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,42px)/1.05 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0}
+h2{font:600 17px/1.3 Inter,sans-serif;margin:0 0 10px}
+.top{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;justify-content:space-between}
+.stat{font-size:14px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.badge{background:var(--rose);color:#1a0f1f;border-radius:6px;padding:1px 8px;font-weight:700;font-size:13px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:10px}
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.fig small{display:block;color:var(--mute);font-size:13px}
+.fig strong{display:block;font:300 clamp(22px,2.8vw,32px)/1.15 "Inter Tight",sans-serif;white-space:nowrap}
+.fig strong.nm{font-size:clamp(19px,2vw,24px);white-space:normal;padding-block:3px}
+.fig span{font-size:13px;color:var(--mute)}
+.fig strong span{font-size:inherit}
+.up{color:var(--mint)!important}.dn{color:var(--rose)!important}
+.grid2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px}
+@media(max-width:980px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.chart{position:relative;height:330px}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mute);font-weight:500;font-size:13px}
+th:first-child,td:first-child{text-align:left}
+tbody tr.click{cursor:pointer}
+tr.sel{background:#2f1e38}
+.empty{color:var(--mute);font-size:14px;padding:10px 0}
+.log{height:420px;overflow-y:auto;font-size:13.5px;line-height:1.45}
+.log div{padding:7px 0;border-bottom:1px solid var(--line)}
+.log time{color:var(--dusk);margin-right:6px;white-space:nowrap}
+.log em{font-style:normal;color:var(--mute)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.tabs button,button{font:600 14px Inter,sans-serif;color:var(--ink);background:#120a16;border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:36px;cursor:pointer}
+.tabs button.on{background:var(--rose);color:#1a0f1f;border-color:var(--rose)}
+button:focus-visible,input:focus,select:focus{outline:2px solid var(--rose);outline-offset:1px}
+.radar{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:14px}
+.radar h3{font:600 15px Inter,sans-serif;margin:0 0 6px}
+.radar table td{font-size:13.5px}
+.explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));gap:12px;font-size:14px;color:var(--mute)}
+.explain b{color:var(--ink)}
+.warn{border:1px solid var(--rose);border-radius:10px;padding:10px 14px;color:var(--mute);font-size:14px}
+.warn b{color:var(--rose)}
+details{font-size:14px;color:var(--mute)}
+summary{cursor:pointer;color:var(--ink);min-height:32px}
+.adm{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px}
+input,select{font:16px Inter,sans-serif;color:var(--ink);background:#120a16;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px}
+@media(max-width:600px){.chart{height:250px}table{font-size:13px}th,td{padding:6px 4px}.log{height:360px}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap top">
+ <h1>Trader na żywo</h1>
+ <div class="stat" id="stat">Łączę z serwerem…</div>
+</div></header>
+
+<section class="band" style="padding-top:0"><div class="wrap figs" id="figs"></div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid2">
+ <div class="card"><h2 id="eqT">Wynik od startu</h2><div class="chart"><canvas id="eq"></canvas></div><div class="legend" id="leg"></div></div>
+ <div class="card"><h2>Boty: kliknij, żeby filtrować dziennik</h2>
+  <div class="scroll"><table id="bots"><thead><tr><th>Bot</th><th>Kapitał</th><th>Wynik</th><th>Dziś</th><th>Transakcje</th><th>Trafne</th><th>Koszty</th><th>Finans.</th><th>Likw.</th><th>U szefa</th></tr></thead><tbody></tbody></table></div>
+  <div id="bdesc" style="font-size:14px;color:var(--mute);margin-top:10px"></div>
+ </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid2">
+ <div class="card"><h2 id="posT">Otwarte pozycje</h2><div class="scroll" id="pos"></div>
+  <h2 style="margin-top:16px">Ostatnie zamknięte transakcje</h2><div class="scroll" id="closed"></div></div>
+ <div class="card"><div class="tabs" id="tabs"></div><div class="log" id="log"></div></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap card">
+ <h2>Radar rynku</h2>
+ <div class="radar">
+  <div><h3>Największe ruchy w 15 min</h3><div id="rMov"></div></div>
+  <div><h3>Ostatnie likwidacje</h3><div id="rLiq"></div></div>
+  <div><h3>Skrajne finansowanie</h3><div id="rFund"></div></div>
+ </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap card">
+ <h2>Jak to działa</h2>
+ <div class="explain" id="how"></div>
+ <div class="explain" style="margin-top:12px">
+  <div><b>Pieniądze.</b> Wirtualne. Rynek, ceny, arkusze zleceń, finansowanie i likwidacje są prawdziwe, na żywo z Binance Futures.</div>
+  <div><b>Zlecenia rynkowe</b> zjadają prawdziwy arkusz zleceń (20 poziomów), więc duża pozycja na małej monecie płaci realny poślizg. Prowizja taker <span id="fT"></span>.</div>
+  <div><b>Zlecenia z limitem</b> wykonują się dopiero, gdy transakcja na giełdzie przejdzie przez naszą cenę. Prowizja maker <span id="fM"></span>, spot <span id="fS"></span>.</div>
+  <div><b>Likwidacja</b> po cenie mark, jak na giełdzie: cały wkład przepada. <b>Bezpieczniki:</b> dzienny limit straty, po bankructwie nowa wpłata, a wynik zawsze liczony od wszystkich wpłat.</div>
+  <div><b>Szef</b> to osobny portfel złożony z botów. Co godzinę przesuwa kapitał do botów, którym szło najlepiej w ostatnich godzinach, i płaci za to koszt przesunięcia.</div>
+ </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+ <div class="warn"><b>To symulacja z wirtualnymi pieniędzmi.</b> Szybkie strategie z dużą dźwignią zwykle tracą po kosztach. Wynik, który utrzyma się tygodniami na żywo, znaczy więcej niż każdy test na historii, ale nadal nie jest gwarancją. To nie jest porada inwestycyjna.</div>
+ <details style="margin-top:10px"><summary>Panel administratora</summary>
+  <p>Działa, gdy na serwerze ustawiono zmienną ADMIN_PASSWORD.</p>
+  <div class="adm"><input id="pw" type="password" placeholder="Hasło" autocomplete="current-password">
+   <select id="abot"></select>
+   <button data-a="pause">Wstrzymaj</button><button data-a="resume">Wznów</button><button data-a="reset">Reset</button></div>
+  <p id="amsg"></p>
+ </details>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const COL={boss:'#ffffff',rak:'#ff8fa3',liq:'#7ab8ff',fund:'#6fe3b0',ob:'#ffd27a',trend:'#c59bff',system:'#8f7aa8'};
+const STATUS={active:'działa',daily:'dzienny limit',busted:'bankrut'};
+const num=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('pl-PL',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
+const usd=v=>num(v,2)+' $';
+const pct=v=>(v>=0?'+':'')+num(v*100,2)+'%';
+const pf=v=>!Number.isFinite(v)?'–':v>=1000?num(v,1):v>=1?num(v,3):v>=0.01?num(v,5):num(v,8);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sh=s=>esc(String(s).replace('USDT',''));
+const ago=ms=>ms<60e3?num(ms/1e3,0)+' s':ms<3600e3?num(ms/60e3,0)+' min':ms<864e5?num(ms/3600e3,1)+' h':num(ms/864e5,1)+' dni';
+const tm=t=>new Date(t).toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const cls=v=>v>=0?'up':'dn';
+let S=null,filter='all';
+try{filter=localStorage.getItem('tf')||'all'}catch(e){}
+
+async function load(){
+ try{const r=await fetch('api/state',{cache:'no-store'});if(!r.ok)throw new Error(r.status);S=await r.json();render()}
+ catch(e){$('stat').innerHTML='<span class="dot" style="background:var(--rose)"></span>Brak połączenia z serwerem, ponawiam…'}
+}
+function render(){
+ const now=S.now,lag=now-S.conn.lastMsg,B=S.bots;
+ $('stat').innerHTML=`${S.mock?'<span class="badge">MOCK: dane testowe</span>':''}<span><span class="dot" style="background:${lag<10e3?'var(--mint)':'var(--rose)'}"></span>${S.conn.lastMsg?`dane sprzed ${ago(lag)}`:'czekam na dane'}</span><span>działa od ${ago(now-S.startedAt)}</span><span>${S.conn.watch.length} rynków na podglądzie</span>`;
+ const inv=B.reduce((a,b)=>a+b.invested,0),eq=B.reduce((a,b)=>a+b.eq,0);
+ const best=[...B].sort((a,b)=>b.ret-a.ret)[0];
+ const costs=B.reduce((a,b)=>a+b.st.fees+b.st.slip,0),fund=B.reduce((a,b)=>a+b.st.fund,0),liq=B.reduce((a,b)=>a+b.st.liqLoss,0);
+ const open=B.flatMap(b=>b.pos),up=open.reduce((a,p)=>a+p.upnl,0);
+ const today=B.reduce((a,b)=>a+b.eq-(b.eq/(1+b.today)),0);
+ $('figs').innerHTML=[
+  ['Szef (portfel botów)',`<span class="${cls(S.boss.ret)}">${usd(S.boss.eq)}</span>`,`${pct(S.boss.ret)} z ${usd(S.deposit)}`],
+  ['Wszystkie boty razem',usd(eq),`<span class="${cls(eq-inv)}">${eq-inv>=0?'+':''}${usd(eq-inv)}</span> przy wpłatach ${usd(inv)}`],
+  ['Najlepszy bot',`<span class="nm">${esc(best.name)}</span>`,`<span class="${cls(best.ret)}">${pct(best.ret)}</span> · ${usd(best.eq)}`,1],
+  ['Dziś (UTC)',`<span class="${cls(today)}">${today>=0?'+':''}${usd(today)}</span>`,'wszystkie boty od północy UTC'],
+  ['Koszty handlu',usd(costs),`finansowanie ${fund>=0?'+':''}${usd(fund)}, likwidacje ${usd(liq)}`],
+  ['Otwarte pozycje',String(open.length),`niezrealizowany wynik <span class="${cls(up)}">${up>=0?'+':''}${usd(up)}</span>`]
+ ].map(f=>`<div class="fig"><small>${f[0]}</small><strong class="${f[3]?'nm':''}">${f[1]}</strong><span>${f[2]}</span></div>`).join('');
+ $('eqT').textContent=`Wynik od startu: szef ${pct(S.boss.ret)}, najlepszy ${best.name} ${pct(best.ret)}`;
+ $('leg').innerHTML=`<span><i style="background:${COL.boss}"></i>Szef</span>`+B.map(b=>`<span><i style="background:${COL[b.id]}"></i>${esc(b.name)}</span>`).join('');
+ $('bots').tBodies[0].innerHTML=B.map(b=>{const closedN=b.st.trades-b.pos.filter(p=>p.kind!=='spot').length;return`<tr class="click ${filter===b.id?'sel':''}" data-id="${b.id}"><td><span class="dot" style="background:${COL[b.id]}"></span>${esc(b.name)}${b.status!=='active'?` <span class="dn">${STATUS[b.status]||esc(b.status)}</span>`:''}${b.deposits>1?` <span style="color:var(--mute)">×${b.deposits}</span>`:''}</td><td>${usd(b.eq)}</td><td class="${cls(b.ret)}">${pct(b.ret)}</td><td class="${cls(b.today)}">${pct(b.today)}</td><td>${b.st.trades}</td><td>${closedN>0?num(b.st.wins/closedN*100,0)+'%':'–'}</td><td>${usd(b.st.fees+b.st.slip)}</td><td class="${cls(b.st.fund)}">${usd(b.st.fund)}</td><td>${b.st.liqs}</td><td>${num((S.boss.w[b.id]||0)*100,0)}%</td></tr>`}).join('');
+ const fb=B.find(b=>b.id===filter);
+ $('bdesc').innerHTML=fb?`<b style="color:var(--ink)">${esc(fb.name)}:</b> ${esc(fb.desc)}`:`Szef przesunie kapitał za ${ago(Math.max(0,S.boss.next-now))}. Koszt przesunięć dotąd: ${usd(S.boss.costs)}.`;
+ // pozycje
+ const P=B.flatMap(b=>b.pos.map(p=>({...p,bot:b}))).filter(p=>filter==='all'||p.bot.id===filter);
+ const ords=B.reduce((a,b)=>a+b.orders.length,0);
+ $('posT').textContent=`Otwarte pozycje (${P.length})`+(ords?`, zlecenia z limitem czekające na wykonanie: ${ords}`:'');
+ $('pos').innerHTML=P.length?`<table><thead><tr><th>Bot / rynek</th><th>Kierunek</th><th>Wejście</th><th>Cena</th><th>Wynik</th><th>Stop</th><th>Likwidacja</th><th>Od</th></tr></thead><tbody>${P.map(p=>{const pc=p.upnl/p.margin;return`<tr><td><span class="dot" style="background:${COL[p.bot.id]}"></span>${sh(p.sym)}</td><td class="${p.side>0?'up':'dn'}">${p.kind==='spot'?'spot':p.side>0?'long':'short'} ${p.kind==='spot'?'':p.lev+'×'}</td><td>${pf(p.entry)}</td><td>${pf(p.px)}</td><td class="${cls(p.upnl)}">${p.upnl>=0?'+':''}${usd(p.upnl)} <small>(${pct(pc)})</small></td><td>${p.stop?pf(p.stop):'–'}</td><td>${p.liq?pf(p.liq):'–'}</td><td>${ago(now-p.t)}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">Brak otwartych pozycji. Boty czekają na swoje sygnały.</div>';
+ const CL=B.flatMap(b=>b.closed.map(c=>({...c,bot:b}))).filter(c=>filter==='all'||c.bot.id===filter).sort((a,b)=>b.t-a.t).slice(0,12);
+ $('closed').innerHTML=CL.length?`<table><thead><tr><th>Bot / rynek</th><th>Kierunek</th><th>Wejście</th><th>Wyjście</th><th>Netto</th><th>Trwała</th></tr></thead><tbody>${CL.map(c=>`<tr title="${esc(c.why)}"><td><span class="dot" style="background:${COL[c.bot.id]}"></span>${sh(c.sym)}</td><td>${c.kind==='spot'?'spot':(c.side>0?'long ':'short ')+c.lev+'×'}</td><td>${pf(c.entry)}</td><td>${pf(c.exit)}</td><td class="${cls(c.net)}">${c.net>=0?'+':''}${usd(c.net)}</td><td>${ago(c.held)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Jeszcze nic nie zamknięto.</div>';
+ // dziennik
+ const names={all:'Wszystko',boss:'Szef',system:'System',...Object.fromEntries(B.map(b=>[b.id,b.name]))};
+ $('tabs').innerHTML=Object.entries(names).map(([k,v])=>`<button data-f="${k}" class="${filter===k?'on':''}">${esc(v)}</button>`).join('');
+ const L=S.log.filter(l=>filter==='all'||l.bot===filter).slice(-150).reverse();
+ const lg=$('log'),keep=lg.scrollTop>10;const st=lg.scrollTop;
+ lg.innerHTML=L.length?L.map(l=>`<div><time>${tm(l.t)}</time>${filter==='all'?`<b style="color:${COL[l.bot]||'#fff'}">${esc(names[l.bot]||l.bot)}</b> `:''}${l.html}</div>`).join(''):'<div class="empty">Brak wpisów.</div>';
+ if(keep)lg.scrollTop=st;
+ // radar
+ const R=S.radar;
+ $('rMov').innerHTML=R.movers.length?`<table><tbody>${R.movers.map(m=>`<tr><td>${sh(m.sym)}</td><td class="${cls(m.chg)}">${pct(m.chg)}</td><td style="color:var(--mute)">${num(m.qv/1e6,0)} mln $</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Zbieram dane, pierwsze wyniki po kilku minutach.</div>';
+ $('rLiq').innerHTML=R.liqs.length?`<table><tbody>${R.liqs.slice(0,10).map(l=>`<tr><td>${sh(l.sym)}</td><td class="${l.side==='long'?'dn':'up'}">${l.side==='long'?'longi':'shorty'}</td><td>${usd(l.usd)}</td><td style="color:var(--mute)">${tm(l.t)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Brak likwidacji od startu.</div>';
+ $('rFund').innerHTML=R.funding.length?`<table><tbody>${R.funding.map(f=>`<tr><td>${sh(f.sym)}</td><td class="${f.rate>=0?'dn':'up'}">${num(f.rate*100,4)}%</td><td style="color:var(--mute)">${num(f.rate*3*365*100,0)}% rocznie</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Brak danych.</div>';
+ $('how').innerHTML=B.map(b=>`<div><b style="color:${COL[b.id]}">${esc(b.name)}.</b> ${esc(b.desc)}</div>`).join('');
+ $('fT').textContent=num(S.fees.taker*100,3)+'%';$('fM').textContent=num(S.fees.maker*100,3)+'%';$('fS').textContent=num(S.fees.spot*100,2)+'%';
+ const ab=$('abot');if(!ab.options.length)ab.innerHTML='<option value="all">Wszystkie boty</option>'+B.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');
+ draw();
+}
+function draw(){
+ const cv=$('eq'),r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;
+ const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);const W=r.width,H=r.height;g.font='13px Inter,sans-serif';
+ const series=[{id:'boss',pts:S.boss.hist.map(h=>[h[0],h[1]/S.deposit-1])},...S.bots.map(b=>({id:b.id,pts:b.hist.map(h=>[h[0],h[1]/(h[2]*S.deposit)-1])}))].filter(s=>s.pts.length);
+ const all=series.flatMap(s=>s.pts);
+ if(all.length<2){g.fillStyle='#b9a9c6';g.fillText('Wykres pojawi się po kilku minutach działania.',12,24);return}
+ const t0=Math.min(...all.map(p=>p[0])),t1=Math.max(...all.map(p=>p[0]),t0+1);
+ let lo=Math.min(0,...all.map(p=>p[1])),hi=Math.max(0,...all.map(p=>p[1]));const pad=Math.max(0.005,(hi-lo)*0.08);lo-=pad;hi+=pad;
+ const L=56,R=10,T=10,Bm=24,x=t=>L+(W-L-R)*(t-t0)/(t1-t0),y=v=>T+(H-T-Bm)*(1-(v-lo)/(hi-lo));
+ const step=[0.001,0.002,0.005,0.01,0.02,0.05,0.1,0.2,0.5,1,2,5].find(s=>(hi-lo)/s<=6)||10;
+ g.strokeStyle='#3a2a42';g.fillStyle='#b9a9c6';g.lineWidth=1;
+ for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step){const yy=y(v);g.beginPath();g.moveTo(L,yy);g.lineTo(W-R,yy);g.stroke();g.fillText((v>0?'+':'')+num(v*100,step<0.01?1:0)+'%',4,yy+4)}
+ g.strokeStyle='#8f7aa8';g.setLineDash([4,4]);g.beginPath();g.moveTo(L,y(0));g.lineTo(W-R,y(0));g.stroke();g.setLineDash([]);
+ const lab=t=>new Date(t).toLocaleString('pl-PL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+ g.fillText(lab(t0),L,H-6);const tw=g.measureText(lab(t1)).width;g.fillText(lab(t1),W-R-tw,H-6);
+ for(const s of series){g.strokeStyle=COL[s.id];g.lineWidth=s.id==='boss'?2.8:1.5;g.globalAlpha=s.id==='boss'||filter==='all'||filter===s.id?1:.3;g.beginPath();s.pts.forEach((p,i)=>i?g.lineTo(x(p[0]),y(p[1])):g.moveTo(x(p[0]),y(p[1])));g.stroke()}
+ g.globalAlpha=1;
+}
+document.addEventListener('click',e=>{
+ const tr=e.target.closest('#bots tr[data-id]'),tb=e.target.closest('#tabs button');
+ const f=tr?(filter===tr.dataset.id?'all':tr.dataset.id):tb?tb.dataset.f:null;
+ if(f){filter=f;try{localStorage.setItem('tf',f)}catch(e){}if(S)render()}
+});
+document.querySelectorAll('.adm button').forEach(b=>b.onclick=async()=>{
+ const body={password:$('pw').value,bot:$('abot').value,action:b.dataset.a};
+ if(body.action==='reset'&&b.textContent!=='Na pewno?'){b.textContent='Na pewno?';setTimeout(()=>b.textContent='Reset',3000);return}
+ b.textContent=b.dataset.a==='reset'?'Reset':b.textContent;
+ try{const r=await fetch('api/admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});$('amsg').textContent=r.ok?'Zrobione.':await r.text();load()}catch(e){$('amsg').textContent='Błąd połączenia.'}
+});
+new ResizeObserver(()=>{if(S)draw()}).observe($('eq'));
+load();setInterval(()=>{if(!document.hidden)load()},3000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+}
+</script>
+</body>
+</html>
